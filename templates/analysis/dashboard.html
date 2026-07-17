@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="#">数据分析</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h4><i class="fas fa-chart-line me-2"></i>{{ page_title }}</h4>
+    <a href="{% url 'analysis:stats' %}" class="btn btn-outline-primary btn-sm">
+        <i class="fas fa-file-alt me-1"></i>统计报表
+    </a>
+</div>
+
+<div class="container-fluid py-4">
+    <!-- 顶部统计卡片 -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-2">
+            <div class="stat-card text-center" style="border-left:none; border-top: 4px solid #1a73e8;">
+                <div class="stat-value text-primary">{{ overview.total|default:0 }}</div>
+                <div class="stat-label">台账总数</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card text-center" style="border-left:none; border-top: 4px solid #34a853;">
+                <div class="stat-value text-success">{{ overview.completed|default:0 }}</div>
+                <div class="stat-label">已完成</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card text-center" style="border-left:none; border-top: 4px solid #fbbc04;">
+                <div class="stat-value text-warning">{{ overview.pending|default:0 }}</div>
+                <div class="stat-label">办理中</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card text-center" style="border-left:none; border-top: 4px solid #ea4335;">
+                <div class="stat-value text-danger">{{ overview.overdue|default:0 }}</div>
+                <div class="stat-label">超期未办</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card text-center" style="border-left:none; border-top: 4px solid #9c27b0;">
+                <div class="stat-value" style="color:#9c27b0;">{{ overview.high_risk|default:0 }}</div>
+                <div class="stat-label">高风险</div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="stat-card text-center" style="border-left:none; border-top: 4px solid #00bcd4;">
+                <div class="stat-value" style="color:#00bcd4;">{{ overview.completion_rate|default:"0"|stringformat:"\.1f" }}%</div>
+                <div class="stat-label">办结率</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图表区域 -->
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="content-card">
+                <h6 class="mb-3"><i class="fas fa-pie-chart me-2"></i>办理状态分布</h6>
+                <div id="status-pie" class="chart-container" style="height: 280px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="content-card">
+                <h6 class="mb-3"><i class="fas fa-chart-bar me-2"></i>台账类型分布</h6>
+                <div id="type-bar" class="chart-container" style="height: 280px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="content-card">
+                <h6 class="mb-3"><i class="fas fa-building me-2"></i>部门台账数量 Top10</h6>
+                <div id="dept-bar" class="chart-container" style="height: 280px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mt-2">
+        <div class="col-lg-8">
+            <div class="content-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="mb-0"><i class="fas fa-chart-area me-2"></i>月度创建趋势（近12个月）</h6>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary active" onclick="loadTrend('month')">月度</button>
+                        <button class="btn btn-outline-secondary" onclick="loadTrend('week')">周度</button>
+                        <button class="btn btn-outline-secondary" onclick="loadTrend('day')">日度</button>
+                    </div>
+                </div>
+                <div id="trend-line" class="chart-container" style="height: 300px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="content-card">
+                <h6 class="mb-3"><i class="fas fa-exclamation-circle me-2"></i>风险等级分布</h6>
+                <div id="risk-pie" class="chart-container" style="height: 300px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mt-2">
+        <div class="col-lg-6">
+            <div class="content-card">
+                <h6 class="mb-3"><i class="fas fa-clock me-2"></i>办结时长分布</h6>
+                <div id="duration-bar" class="chart-container" style="height: 300px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="content-card">
+                <h6 class="mb-3"><i class="fas fa-trophy me-2"></i>部门办结率排名 Top10</h6>
+                <div id="dept-rank" class="chart-container" style="height: 300px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script>
+const echartsConfig = {{ echarts_options|safe }};
+
+function initCharts() {
+    // 状态饼图
+    const statusPie = echarts.init(document.getElementById('status-pie'));
+    if (echartsConfig.status_pie) {
+        statusPie.setOption(echartsConfig.status_pie);
+    }
+
+    // 类型柱状图
+    const typeBar = echarts.init(document.getElementById('type-bar'));
+    if (echartsConfig.type_bar) {
+        typeBar.setOption(echartsConfig.type_bar);
+    }
+
+    // 部门台账数量柱状图
+    const deptBar = echarts.init(document.getElementById('dept-bar'));
+    const deptData = {{ report.overview.by_dept|default:'{}'|safe }};
+    if (deptData && Object.keys(deptData).length > 0) {
+        deptBar.setOption({
+            tooltip: { trigger: 'axis' },
+            grid: { left: 80, right: 20, top: 10, bottom: 30 },
+            xAxis: { type: 'value' },
+            yAxis: { type: 'category', data: Object.keys(deptData).slice(0,10).reverse(), axisLabel: { fontSize: 11 } },
+            series: [{
+                type: 'bar',
+                data: Object.values(deptData).slice(0,10).reverse(),
+                itemStyle: { color: '#5470C6', borderRadius: [0, 4, 4, 0] },
+                label: { show: true, position: 'right' }
+            }]
+        });
+    }
+
+    // 趋势折线图
+    const trendLine = echarts.init(document.getElementById('trend-line'));
+    if (echartsConfig.trend_line) {
+        trendLine.setOption(echartsConfig.trend_line);
+    }
+
+    // 风险分布饼图
+    const riskPie = echarts.init(document.getElementById('risk-pie'));
+    const riskData = {{ report.overview.risk_distribution|default:'{}'|safe }};
+    if (riskData && Object.keys(riskData).length > 0) {
+        riskPie.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+            legend: { orient: 'vertical', right: 10, top: 'center' },
+            series: [{
+                type: 'pie',
+                radius: ['40%', '70%'],
+                center: ['35%', '50%'],
+                data: [
+                    { name: '正常', value: riskData['0'] || riskData[0] || 0, itemStyle: { color: '#34a853' } },
+                    { name: '提醒', value: riskData['1'] || riskData[1] || 0, itemStyle: { color: '#1a73e8' } },
+                    { name: '警告', value: riskData['2'] || riskData[2] || 0, itemStyle: { color: '#fbbc04' } },
+                    { name: '高危', value: riskData['3'] || riskData[3] || 0, itemStyle: { color: '#ea4335' } },
+                ]
+            }]
+        });
+    }
+
+    // 办结时长分布
+    const durationBar = echarts.init(document.getElementById('duration-bar'));
+    if (echartsConfig.duration_dist) {
+        durationBar.setOption(echartsConfig.duration_dist);
+    }
+
+    // 部门办结率
+    const deptRank = echarts.init(document.getElementById('dept-rank'));
+    if (echartsConfig.dept_ranking) {
+        deptRank.setOption(echartsConfig.dept_ranking);
+    }
+
+    window.addEventListener('resize', function() {
+        statusPie.resize();
+        typeBar.resize();
+        deptBar.resize();
+        trendLine.resize();
+        riskPie.resize();
+        durationBar.resize();
+        deptRank.resize();
+    });
+}
+
+function loadTrend(dimension) {
+    apiRequest('/analysis/stats/api/?metric=trend&dimension=' + dimension).then(function(res) {
+        if (res.code === 0 && res.data.trend_series) {
+            var trendLine = echarts.init(document.getElementById('trend-line'));
+            var series = trendLine.getOption().series[0];
+            trendLine.setOption({
+                xAxis: { data: res.data.trend_series.map(function(d) { return d.date; }) },
+                series: [{ data: res.data.trend_series.map(function(d) { return d.count; }) }]
+            });
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', initCharts);
+</script>
+{% endblock %}

@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'ledger:index' %}">台账管理</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-list me-2"></i>{{ page_title }}</h2>
+        <div class="btn-group">
+            <a href="{% url 'ledger:create' %}" class="btn btn-primary">
+                <i class="fas fa-plus me-1"></i>新建台账
+            </a>
+            <a href="{% url 'ledger:import' %}" class="btn btn-outline-secondary">
+                <i class="fas fa-file-import me-1"></i>批量导入
+            </a>
+        </div>
+    </div>
+
+    <!-- 搜索和筛选 -->
+    <div class="content-card mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-4">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input type="text" class="form-control" name="q" placeholder="搜索台账标题、编号..."
+                               value="{{ request.GET.q|default:'' }}">
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <input type="text" class="form-control" name="dept" placeholder="部门名称"
+                           value="{{ request.GET.dept|default:'' }}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" name="status">
+                        <option value="">全部状态</option>
+                        {% for val, label in filter_form.fields.status.choices %}
+                        <option value="{{ val }}" {% if request.GET.status == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select" name="risk_level">
+                        <option value="">全部风险</option>
+                        {% for val, label in filter_form.fields.risk_level.choices %}
+                        <option value="{{ val }}" {% if request.GET.risk_level == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="fas fa-filter me-1"></i>筛选
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 批量操作栏 -->
+    <div class="content-card mb-3" id="batchActions" style="display: none;">
+        <div class="card-body d-flex justify-content-between align-items-center">
+            <span><span id="selectedCount">0</span> 项已选中</span>
+            <div class="btn-group">
+                <button class="btn btn-sm btn-danger" onclick="batchDelete()">
+                    <i class="fas fa-trash me-1"></i>批量删除
+                </button>
+                <button class="btn btn-sm btn-warning" onclick="batchArchive()">
+                    <i class="fas fa-archive me-1"></i>批量归档
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 台账列表 -->
+    <div class="content-card">
+        <div class="table-responsive">
+            <table class="table table-modern" id="ledgerTable">
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" id="selectAll" onchange="toggleSelectAll()"></th>
+                        <th>编号</th>
+                        <th>标题</th>
+                        <th>部门</th>
+                        <th>类型</th>
+                        <th>状态</th>
+                        <th>优先级</th>
+                        <th>风险</th>
+                        <th>超期天数</th>
+                        <th>更新时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ledger in ledgers %}
+                    <tr data-id="{{ ledger.id }}">
+                        <td><input type="checkbox" class="select-item" value="{{ ledger.id }}"></td>
+                        <td>LD-{{ ledger.id|stringformat:"06d" }}</td>
+                        <td class="editable" data-field="title">{{ ledger.title }}</td>
+                        <td>{{ ledger.dept|default:'-' }}</td>
+                        <td>{{ ledger.get_ledger_type_display }}</td>
+                        <td>
+                            <span class="status-badge status-{{ ledger.status }}">
+                                {{ ledger.get_status_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge bg-{% if ledger.priority == 1 %}danger{% elif ledger.priority == 2 %}warning{% else %}secondary{% endif %}">
+                                {{ ledger.get_priority_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="risk-badge risk-{{ ledger.risk_level }}">
+                                {{ ledger.get_risk_level_display }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if ledger.overdue_days > 0 %}
+                            <span class="text-danger">{{ ledger.overdue_days }}天</span>
+                            {% else %}
+                            <span class="text-success">正常</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ ledger.update_time|date:"Y-m-d H:i" }}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{% url 'ledger:detail' ledger.id %}" class="btn btn-outline-primary" title="详情">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <a href="{% url 'ledger:edit' ledger.id %}" class="btn btn-outline-secondary" title="编辑">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                <button class="btn btn-outline-danger" onclick="deleteLedger({{ ledger.id }}, '{{ ledger.title|escapejs }}')" title="删除">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="11" class="text-center text-muted py-5">
+                            <i class="fas fa-inbox fa-3x mb-3"></i>
+                            <p>暂无台账数据</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        {% if is_paginated %}
+        <nav aria-label="Page navigation" class="mt-4">
+            <ul class="pagination justify-content-center">
+                {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page=1{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+
+                {% for num in paginator.page_range %}
+                {% if page_obj.number == num %}
+                <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ num }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">{{ num }}</a>
+                </li>
+                {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-right"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ paginator.num_pages }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-double-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 批量选择
+function toggleSelectAll() {
+    const selectAll = document.getElementById('selectAll');
+    const checkboxes = document.querySelectorAll('.select-item');
+    checkboxes.forEach(cb => cb.checked = selectAll.checked);
+    updateBatchActions();
+}
+
+document.querySelectorAll('.select-item').forEach(cb => {
+    cb.addEventListener('change', updateBatchActions);
+});
+
+function updateBatchActions() {
+    const checked = document.querySelectorAll('.select-item:checked').length;
+    document.getElementById('selectedCount').textContent = checked;
+    document.getElementById('batchActions').style.display = checked > 0 ? 'block' : 'none';
+}
+
+// 删除台账
+function deleteLedger(id, title) {
+    if (confirm(`确定要删除台账「${title}」吗？`)) {
+        fetch(`/delete/${id}/`, {
+            method: 'POST',
+            headers: {'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json'}
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.code === 0) location.reload();
+                else alert('删除失败：' + (data.msg || '未知错误'));
+            }).catch(err => alert('请求失败：' + err));
+    }
+}
+
+// 批量删除
+function batchDelete() {
+    const ids = Array.from(document.querySelectorAll('.select-item:checked')).map(cb => cb.value);
+    if (ids.length === 0) return;
+    if (confirm(`确定要删除选中的 ${ids.length} 个台账吗？`)) {
+        fetch('/batch/delete/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({ids: ids})
+        }).then(res => res.json()).then(data => {
+            if (data.code === 0) location.reload();
+            else alert('批量删除失败：' + (data.msg || '未知错误'));
+        }).catch(err => alert('请求失败：' + err));
+    }
+}
+
+// 批量归档
+function batchArchive() {
+    const ids = Array.from(document.querySelectorAll('.select-item:checked')).map(cb => cb.value);
+    if (ids.length === 0) return;
+    if (confirm(`确定要归档选中的 ${ids.length} 个台账吗？`)) {
+        fetch('/batch/archive/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+            body: JSON.stringify({ids: ids})
+        }).then(res => res.json()).then(data => {
+            if (data.code === 0) location.reload();
+            else alert('批量归档失败：' + (data.msg || '未知错误'));
+        }).catch(err => alert('请求失败：' + err));
+    }
+}
+
+// 单元格编辑
+document.querySelectorAll('.editable').forEach(td => {
+    td.addEventListener('click', function() {
+        const field = this.dataset.field;
+        const id = this.closest('tr').dataset.id;
+        const original = this.textContent;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = original;
+        input.className = 'form-control form-control-sm';
+        this.innerHTML = '';
+        this.appendChild(input);
+        input.focus();
+
+        const save = () => {
+            const newValue = input.value;
+            fetch('/cell-update/', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken')},
+                body: JSON.stringify({id: id, field: field, value: newValue})
+            }).then(res => res.json()).then(data => {
+                if (data.code === 0) this.textContent = newValue;
+                else { alert('更新失败：' + (data.msg || '未知错误')); this.textContent = original; }
+            }).catch(() => { this.textContent = original; });
+        };
+
+        input.addEventListener('blur', save);
+        input.addEventListener('keypress', e => { if (e.key === 'Enter') save(); });
+    });
+});
+
+// 获取CSRF Token
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

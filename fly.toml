@@ -1,0 +1,50 @@
+# =============================================
+# 企业台账管理系统 — Fly.io 配置
+# =============================================
+app = "enterprise-ledger"
+primary_region = "hkg"   # 香港节点，延迟最低
+
+[build]
+
+[deploy]
+  release_command = "python manage.py migrate --noinput"
+
+[run]
+  concurrency = "small"
+  auto_rollback = true
+
+# HTTP 服务（监听 8080）
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+
+  [services.concurrency]
+    hard_limit = 25
+    soft_limit = 20
+
+  [[services.ports]]
+    handlers = ["http"]
+    port = 80
+
+  [[services.ports]]
+    handlers = ["tls", "http"]
+    port = 443
+
+  [[services.tcp_checks]]
+    interval = "10s"
+    timeout = "2s"
+    grace_period = "5s"
+    restart_limit = 0
+
+# ---------- 持久化存储 ----------
+# SQLite 数据库文件持久化到 volume
+[mounts]
+  source = "ledger_data"
+  destination = "/app"
+  initial_size = 1    # 1GB 初始大小
+
+[env]
+  PORT = "8080"
+
+[metadata]
+  description = "企业台账管理系统"

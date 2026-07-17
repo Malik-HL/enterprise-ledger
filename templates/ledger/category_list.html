@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'ledger:index' %}">台账管理</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-tags me-2"></i>{{ page_title }}</h2>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#categoryModal" onclick="openAddModal()">
+            <i class="fas fa-plus me-1"></i>新增分类
+        </button>
+    </div>
+
+    <!-- 分类列表 -->
+    <div class="content-card">
+        <div class="table-responsive">
+            <table class="table table-modern">
+                <thead>
+                    <tr>
+                        <th>分类名称</th>
+                        <th>分类编码</th>
+                        <th>台账数量</th>
+                        <th>上级分类</th>
+                        <th>状态</th>
+                        <th>描述</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for category in categories %}
+                    <tr>
+                        <td>
+                            <strong>{{ category.name }}</strong>
+                        </td>
+                        <td><code>{{ category.code }}</code></td>
+                        <td>
+                            <span class="badge bg-primary">{{ category.ledger_count }}</span>
+                        </td>
+                        <td>{{ category.parent.name|default:"-" }}</td>
+                        <td>
+                            {% if category.is_active %}
+                            <span class="badge bg-success">启用</span>
+                            {% else %}
+                            <span class="badge bg-secondary">停用</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ category.description|truncatechars:50|default:"-" }}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-outline-primary" onclick="editCategory({{ category.id }})" title="编辑">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn btn-outline-{% if category.is_active %}warning{% else %}success{% endif %}"
+                                        onclick="toggleCategoryStatus({{ category.id }}, '{{ category.name }}')"
+                                        title="{% if category.is_active %}停用{% else %}启用{% endif %}">
+                                    <i class="fas fa-{% if category.is_active %}ban{% else %}check{% endif %}"></i>
+                                </button>
+                                <button class="btn btn-outline-danger" onclick="deleteCategory({{ category.id }}, '{{ category.name }}', {{ category.ledger_count }})" title="删除">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">
+                            <i class="fas fa-tags fa-3x mb-3"></i>
+                            <p>暂无分类数据</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 新增/编辑分类 Modal -->
+<div class="modal fade" id="categoryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">新增分类</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="categoryForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <input type="hidden" id="categoryId" name="id" value="">
+
+                    <div class="mb-3">
+                        <label class="form-label required">分类名称</label>
+                        <input type="text" class="form-control" id="categoryName" name="name" required
+                               placeholder="请输入分类名称" maxlength="50">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label required">分类编码</label>
+                        <input type="text" class="form-control" id="categoryCode" name="code" required
+                               placeholder="请输入分类编码（如：FINANCE）" maxlength="50" style="text-transform: uppercase;">
+                        <div class="form-text">编码将作为唯一标识，创建后不可修改</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">上级分类</label>
+                        <select class="form-select" id="parentCategory" name="parent">
+                            <option value="">无（顶级分类）</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat.id }}">{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">分类描述</label>
+                        <textarea class="form-control" id="categoryDesc" name="description" rows="3"
+                                  placeholder="请输入分类描述（可选）"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="categoryActive" name="is_active" checked>
+                            <label class="form-check-label" for="categoryActive">
+                                启用此分类
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 打开新增 Modal
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '新增分类';
+    document.getElementById('categoryForm').reset();
+    document.getElementById('categoryId').value = '';
+    document.getElementById('categoryCode').readOnly = false;
+}
+
+// 编辑分类
+function editCategory(id) {
+    fetch(`/api/category/${id}/`, {
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            document.getElementById('modalTitle').textContent = '编辑分类';
+            document.getElementById('categoryId').value = data.category.id;
+            document.getElementById('categoryName').value = data.category.name;
+            document.getElementById('categoryCode').value = data.category.code;
+            document.getElementById('categoryCode').readOnly = true;
+            document.getElementById('parentCategory').value = data.category.parent || '';
+            document.getElementById('categoryDesc').value = data.category.description || '';
+            document.getElementById('categoryActive').checked = data.category.is_active;
+
+            const modal = new bootstrap.Modal(document.getElementById('categoryModal'));
+            modal.show();
+        }
+    });
+}
+
+// 切换分类状态
+function toggleCategoryStatus(id, name) {
+    const action = confirm(`确定要切换分类「${name}」的状态吗？`) ? 'toggle' : null;
+    if (action) {
+        fetch(`/api/category/${id}/toggle-status/`, {
+            method: 'POST',
+            headers: {'X-CSRFToken': getCookie('csrftoken')}
+        }).then(res => res.json()).then(data => {
+            if (data.success) location.reload();
+            else alert('操作失败：' + data.message);
+        });
+    }
+}
+
+// 删除分类
+function deleteCategory(id, name, ledgerCount) {
+    let warning = `确定要删除分类「${name}」吗？`;
+    if (ledgerCount > 0) {
+        warning += `\n\n警告：该分类下还有 ${ledgerCount} 个台账，删除后这些台账将变为未分类状态！`;
+    }
+
+    if (confirm(warning)) {
+        fetch(`/api/category/${id}/delete/`, {
+            method: 'DELETE',
+            headers: {'X-CSRFToken': getCookie('csrftoken')}
+        }).then(res => res.json()).then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('删除失败：' + data.message);
+            }
+        });
+    }
+}
+
+// 表单提交
+document.getElementById('categoryForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const formData = new FormData(this);
+    const id = formData.get('id');
+    const url = id ? `/api/category/${id}/update/` : '/api/category/create/';
+    const method = id ? 'PUT' : 'POST';
+
+    fetch(url, {
+        method: method,
+        body: formData,
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('保存失败：' + data.message);
+        }
+    });
+});
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

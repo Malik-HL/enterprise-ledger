@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'system:index' %}">系统管理</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-database me-2"></i>{{ page_title }}</h2>
+        <div class="btn-group">
+            <button class="btn btn-primary" onclick="startBackup()">
+                <i class="fas fa-play me-1"></i>立即备份
+            </button>
+            <button class="btn btn-outline-warning" onclick="cleanOldBackups()">
+                <i class="fas fa-trash-alt me-1"></i>清理过期备份
+            </button>
+        </div>
+    </div>
+
+    <!-- 备份统计 -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-primary">
+                    <i class="fas fa-database"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ backup_stats.total }}</div>
+                    <div class="stat-label">总备份数</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-success">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ backup_stats.success }}</div>
+                    <div class="stat-label">成功</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-danger">
+                    <i class="fas fa-times-circle"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ backup_stats.failed }}</div>
+                    <div class="stat-label">失败</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-info">
+                    <i class="fas fa-hdd"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ backup_stats.total_size }}</div>
+                    <div class="stat-label">总占用空间</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- 备份列表 -->
+        <div class="col-lg-8">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-list me-2"></i>备份列表</h5>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-modern">
+                        <thead>
+                            <tr>
+                                <th>文件名</th>
+                                <th>备份时间</th>
+                                <th>文件大小</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for backup in backups %}
+                            <tr>
+                                <td>
+                                    <i class="fas fa-file-archive me-2 text-primary"></i>
+                                    <strong>{{ backup.filename }}</strong>
+                                </td>
+                                <td>{{ backup.backup_time|date:"Y-m-d H:i" }}</td>
+                                <td>{{ backup.file_size|filesizeformat }}</td>
+                                <td>
+                                    <span class="badge bg-{% if backup.status == 'success' %}success{% elif backup.status == 'failed' %}danger{% else %}warning{% endif %}">
+                                        {{ backup.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        {% if backup.status == 'success' %}
+                                        <button class="btn btn-outline-primary" onclick="downloadBackup('{{ backup.id }}')" title="下载">
+                                            <i class="fas fa-download"></i>
+                                        </button>
+                                        <button class="btn btn-outline-success" onclick="restoreBackup('{{ backup.id }}', '{{ backup.filename }}')" title="恢复">
+                                            <i class="fas fa-undo"></i>
+                                        </button>
+                                        {% endif %}
+                                        <button class="btn btn-outline-danger" onclick="deleteBackup('{{ backup.id }}', '{{ backup.filename }}')" title="删除">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-5">
+                                    <i class="fas fa-database fa-3x mb-3"></i>
+                                    <p>暂无备份记录</p>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 备份配置 -->
+        <div class="col-lg-4">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-cog me-2"></i>定时备份配置</h5>
+                </div>
+                <div class="card-body">
+                    <form method="post" id="backupConfigForm">
+                        {% csrf_token %}
+
+                        <div class="mb-3">
+                            <div class="form-check form-switch">
+                                {{ config.enable_auto_backup }}
+                                <label class="form-check-label" for="{{ config.enable_auto_backup.id_for_label }}">
+                                    <strong>启用自动备份</strong>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">备份频率</label>
+                            {{ config.backup_frequency }}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">备份时间</label>
+                            {{ config.backup_time }}
+                            <div class="form-text">每日执行备份的时间</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">保留天数</label>
+                            <div class="input-group">
+                                {{ config.retention_days }}
+                                <span class="input-group-text">天</span>
+                            </div>
+                            <div class="form-text">超过此天数的备份将被自动清理</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">备份路径</label>
+                            {{ config.backup_path }}
+                            <div class="form-text">备份文件存储路径</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="form-check">
+                                {{ config.backup_database }}
+                                <label class="form-check-label" for="{{ config.backup_database.id_for_label }}">
+                                    备份数据库
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="form-check">
+                                {{ config.backup_media }}
+                                <label class="form-check-label" for="{{ config.backup_media.id_for_label }}">
+                                    备份媒体文件
+                                </label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="fas fa-save me-1"></i>保存配置
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 备份进度 Modal -->
+<div class="modal fade" id="backupModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-cogs fa-spin me-2"></i>备份进行中...</h5>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">备份进度</label>
+                    <div class="progress" style="height: 25px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary"
+                             id="backupProgressBar" role="progressbar" style="width: 0%;">
+                            <span id="backupProgressText">0%</span>
+                        </div>
+                    </div>
+                </div>
+                <div id="backupStatus" class="text-center text-muted">
+                    正在准备备份...
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 开始备份
+function startBackup() {
+    if (!confirm('确定要开始备份吗？')) {
+        return;
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('backupModal'));
+    modal.show();
+
+    fetch('/api/system/backup/start/', {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            pollBackupStatus(data.task_id);
+        } else {
+            alert('备份启动失败：' + data.message);
+            modal.hide();
+        }
+    });
+}
+
+// 轮询备份状态
+function pollBackupStatus(taskId) {
+    fetch(`/api/system/backup/status/${taskId}/`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                const status = data.status;
+
+                document.getElementById('backupProgressBar').style.width = status.progress + '%';
+                document.getElementById('backupProgressText').textContent = status.progress + '%';
+                document.getElementById('backupStatus').textContent = status.message;
+
+                if (status.status === 'completed') {
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1000);
+                } else if (status.status === 'failed') {
+                    alert('备份失败：' + status.error);
+                    location.reload();
+                } else {
+                    setTimeout(() => pollBackupStatus(taskId), 1000);
+                }
+            }
+        });
+}
+
+// 下载备份
+function downloadBackup(id) {
+    window.open(`/api/system/backup/${id}/download/`, '_blank');
+}
+
+// 恢复备份
+function restoreBackup(id, filename) {
+    if (!confirm(`确定要从「${filename}」恢复数据吗？当前数据将被覆盖！`)) {
+        return;
+    }
+
+    if (!confirm('最后一次确认：恢复操作不可撤销，确定要继续吗？')) {
+        return;
+    }
+
+    fetch(`/api/system/backup/${id}/restore/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            alert('恢复成功！系统将重启...');
+            setTimeout(() => location.reload(), 3000);
+        } else {
+            alert('恢复失败：' + data.message);
+        }
+    });
+}
+
+// 删除备份
+function deleteBackup(id, filename) {
+    if (!confirm(`确定要删除备份「${filename}」吗？`)) {
+        return;
+    }
+
+    fetch(`/api/system/backup/${id}/delete/`, {
+        method: 'DELETE',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('删除失败：' + data.message);
+        }
+    });
+}
+
+// 清理过期备份
+function cleanOldBackups() {
+    if (!confirm('确定要清理过期备份吗？')) {
+        return;
+    }
+
+    fetch('/api/system/backup/clean-old/', {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            alert(`成功清理 ${data.deleted_count} 个过期备份`);
+            location.reload();
+        } else {
+            alert('清理失败：' + data.message);
+        }
+    });
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

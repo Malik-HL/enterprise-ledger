@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'system:index' %}">系统管理</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-users-cog me-2"></i>{{ page_title }}</h2>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#userModal" onclick="openAddModal()">
+            <i class="fas fa-user-plus me-1"></i>新建用户
+        </button>
+    </div>
+
+    <!-- 用户列表 -->
+    <div class="content-card">
+        <div class="table-responsive">
+            <table class="table table-modern">
+                <thead>
+                    <tr>
+                        <th>用户名</th>
+                        <th>邮箱</th>
+                        <th>姓名</th>
+                        <th>最后登录</th>
+                        <th>管理员</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td>
+                            <i class="fas fa-user me-2"></i>
+                            <strong>{{ user.username }}</strong>
+                        </td>
+                        <td>{{ user.email|default:"-" }}</td>
+                        <td>{{ user.get_full_name|default:"未设置" }}</td>
+                        <td>
+                            {% if user.last_login %}
+                            {{ user.last_login|date:"Y-m-d H:i" }}
+                            {% else %}
+                            <span class="text-muted">从未登录</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if user.is_superuser %}
+                            <span class="badge bg-danger"><i class="fas fa-crown me-1"></i>超级管理员</span>
+                            {% elif user.is_staff %}
+                            <span class="badge bg-warning">管理员</span>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if user.is_active %}
+                            <span class="status-badge status-active">正常</span>
+                            {% else %}
+                            <span class="status-badge status-inactive">停用</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-outline-primary" onclick="editUser({{ user.id }})" title="编辑">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn btn-outline-{% if user.is_active %}warning{% else %}success{% endif %}"
+                                        onclick="toggleUserStatus({{ user.id }}, '{{ user.username }}')"
+                                        title="{% if user.is_active %}停用{% else %}启用{% endif %}">
+                                    <i class="fas fa-{% if user.is_active %}ban{% else %}check{% endif %}"></i>
+                                </button>
+                                {% if not user.is_superuser %}
+                                <button class="btn btn-outline-danger" onclick="deleteUser({{ user.id }}, '{{ user.username }}')" title="删除">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">
+                            <i class="fas fa-users fa-3x mb-3"></i>
+                            <p>暂无用户数据</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 新增/编辑用户 Modal -->
+<div class="modal fade" id="userModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalTitle">新建用户</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="userForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <input type="hidden" id="userId" name="id" value="">
+
+                    <div class="mb-3">
+                        <label class="form-label required">用户名</label>
+                        <input type="text" class="form-control" id="username" name="username" required
+                               placeholder="请输入用户名" maxlength="150">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">邮箱</label>
+                        <input type="email" class="form-control" id="email" name="email"
+                               placeholder="请输入邮箱">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">姓名</label>
+                        <input type="text" class="form-control" id="fullName" name="full_name"
+                               placeholder="请输入姓名">
+                    </div>
+
+                    <div class="mb-3" id="passwordField">
+                        <label class="form-label required">密码</label>
+                        <input type="password" class="form-control" id="password" name="password"
+                               placeholder="请输入密码" minlength="8">
+                        <div class="form-text">密码长度至少8位</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="isStaff" name="is_staff">
+                            <label class="form-check-label" for="isStaff">
+                                管理员权限
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="isActive" name="is_active" checked>
+                            <label class="form-check-label" for="isActive">
+                                启用此账户
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 打开新增 Modal
+function openAddModal() {
+    document.getElementById('modalTitle').textContent = '新建用户';
+    document.getElementById('userForm').reset();
+    document.getElementById('userId').value = '';
+    document.getElementById('passwordField').style.display = 'block';
+    document.getElementById('password').required = true;
+}
+
+// 编辑用户
+function editUser(id) {
+    fetch(`/system/user/${id}/detail/`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById('modalTitle').textContent = '编辑用户';
+                document.getElementById('userId').value = data.user.id;
+                document.getElementById('username').value = data.user.username;
+                document.getElementById('email').value = data.user.email || '';
+                document.getElementById('fullName').value = data.user.full_name || '';
+                document.getElementById('isStaff').checked = data.user.is_staff;
+                document.getElementById('isActive').checked = data.user.is_active;
+
+                // 编辑时密码可选
+                document.getElementById('passwordField').style.display = 'none';
+
+                const modal = new bootstrap.Modal(document.getElementById('userModal'));
+                modal.show();
+            }
+        });
+}
+
+// 切换用户状态
+function toggleUserStatus(id, username) {
+    const action = confirm(`确定要切换用户「${username}」的状态吗？`) ? 'toggle' : null;
+    if (action) {
+        fetch(`/system/user/${id}/toggle-status/`, {
+            method: 'POST',
+            headers: {'X-CSRFToken': getCookie('csrftoken')}
+        }).then(res => res.json()).then(data => {
+            if (data.success) location.reload();
+            else alert('操作失败：' + data.message);
+        });
+    }
+}
+
+// 删除用户
+function deleteUser(id, username) {
+    if (confirm(`确定要删除用户「${username}」吗？此操作不可恢复！`)) {
+        fetch(`/system/user/${id}/delete/`, {
+            method: 'DELETE',
+            headers: {'X-CSRFToken': getCookie('csrftoken')}
+        }).then(res => res.json()).then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('删除失败：' + data.message);
+            }
+        });
+    }
+}
+
+// 表单提交
+document.getElementById('userForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const formData = new FormData(this);
+    const id = formData.get('id');
+    const url = id ? `/system/user/${id}/update/` : '/system/user/create/';
+    const method = id ? 'PUT' : 'POST';
+
+    fetch(url, {
+        method: method,
+        body: formData,
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('保存失败：' + data.message);
+        }
+    });
+});
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

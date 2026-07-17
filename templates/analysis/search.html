@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'analysis:dashboard' %}">数据分析</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-search-plus me-2"></i>{{ page_title }}</h2>
+        <div class="btn-group">
+            <button class="btn btn-outline-success" onclick="exportSelected()" id="exportBtn" disabled>
+                <i class="fas fa-file-export me-1"></i>导出选中
+            </button>
+            <button class="btn btn-outline-primary" onclick="saveSearchCondition()">
+                <i class="fas fa-save me-1"></i>保存条件
+            </button>
+        </div>
+    </div>
+
+    <!-- 高级筛选表单 -->
+    <div class="content-card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-filter me-2"></i>筛选条件</h5>
+        </div>
+        <div class="card-body">
+            <form method="get" id="searchForm">
+                <div class="row g-3">
+                    <!-- 关键词搜索 -->
+                    <div class="col-md-12">
+                        <label class="form-label">关键词搜索</label>
+                        <input type="text" class="form-control" name="keyword"
+                               value="{{ request.GET.keyword|default:'' }}"
+                               placeholder="在标题、内容、备注中搜索...">
+                    </div>
+
+                    <!-- 部门 -->
+                    <div class="col-md-3">
+                        <label class="form-label">所属部门</label>
+                        <select class="form-select" name="dept">
+                            <option value="">全部部门</option>
+                            {% for dept in departments %}
+                            <option value="{{ dept.id }}" {% if request.GET.dept == dept.id|stringformat:'s' %}selected{% endif %}>
+                                {{ dept.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- 台账类型 -->
+                    <div class="col-md-3">
+                        <label class="form-label">台账类型</label>
+                        <select class="form-select" name="ledger_type">
+                            <option value="">全部类型</option>
+                            {% for key, value in ledger_type_choices %}
+                            <option value="{{ key }}" {% if request.GET.ledger_type == key %}selected{% endif %}>{{ value }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- 状态 -->
+                    <div class="col-md-3">
+                        <label class="form-label">状态</label>
+                        <select class="form-select" name="status">
+                            <option value="">全部状态</option>
+                            {% for key, value in status_choices %}
+                            <option value="{{ key }}" {% if request.GET.status == key %}selected{% endif %}>{{ value }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- 优先级 -->
+                    <div class="col-md-3">
+                        <label class="form-label">优先级</label>
+                        <select class="form-select" name="priority">
+                            <option value="">全部优先级</option>
+                            {% for key, value in priority_choices %}
+                            <option value="{{ key }}" {% if request.GET.priority == key %}selected{% endif %}>{{ value }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- 风险等级 -->
+                    <div class="col-md-3">
+                        <label class="form-label">风险等级</label>
+                        <select class="form-select" name="risk_level">
+                            <option value="">全部风险</option>
+                            <option value="0" {% if request.GET.risk_level == '0' %}selected{% endif %}>无风险</option>
+                            <option value="1" {% if request.GET.risk_level == '1' %}selected{% endif %}>低风险</option>
+                            <option value="2" {% if request.GET.risk_level == '2' %}selected{% endif %}>中风险</option>
+                            <option value="3" {% if request.GET.risk_level == '3' %}selected{% endif %}>高风险</option>
+                        </select>
+                    </div>
+
+                    <!-- 创建时间 -->
+                    <div class="col-md-3">
+                        <label class="form-label">创建时间（从）</label>
+                        <input type="date" class="form-control" name="create_date_from"
+                               value="{{ request.GET.create_date_from|default:'' }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">创建时间（至）</label>
+                        <input type="date" class="form-control" name="create_date_to"
+                               value="{{ request.GET.create_date_to|default:'' }}">
+                    </div>
+
+                    <!-- 更新时间 -->
+                    <div class="col-md-3">
+                        <label class="form-label">更新时间（从）</label>
+                        <input type="date" class="form-control" name="update_date_from"
+                               value="{{ request.GET.update_date_from|default:'' }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">更新时间（至）</label>
+                        <input type="date" class="form-control" name="update_date_to"
+                               value="{{ request.GET.update_date_to|default:'' }}">
+                    </div>
+
+                    <!-- 是否超期 -->
+                    <div class="col-md-3">
+                        <label class="form-label">是否超期</label>
+                        <select class="form-select" name="is_overdue">
+                            <option value="">全部</option>
+                            <option value="yes" {% if request.GET.is_overdue == 'yes' %}selected{% endif %}>已超期</option>
+                            <option value="no" {% if request.GET.is_overdue == 'no' %}selected{% endif %}>未超期</option>
+                        </select>
+                    </div>
+
+                    <!-- 是否归档 -->
+                    <div class="col-md-3">
+                        <label class="form-label">是否归档</label>
+                        <select class="form-select" name="is_archived">
+                            <option value="">全部</option>
+                            <option value="yes" {% if request.GET.is_archived == 'yes' %}selected{% endif %}>已归档</option>
+                            <option value="no" {% if request.GET.is_archived == 'no' %}selected{% endif %}>未归档</option>
+                        </select>
+                    </div>
+
+                    <!-- 是否涉密 -->
+                    <div class="col-md-3">
+                        <label class="form-label">是否涉密</label>
+                        <select class="form-select" name="is_confidential">
+                            <option value="">全部</option>
+                            <option value="yes" {% if request.GET.is_confidential == 'yes' %}selected{% endif %}>涉密</option>
+                            <option value="no" {% if request.GET.is_confidential == 'no' %}selected{% endif %}>非涉密</option>
+                        </select>
+                    </div>
+
+                    <!-- 操作按钮 -->
+                    <div class="col-md-12">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-search me-1"></i>搜索
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="resetForm()">
+                            <i class="fas fa-undo me-1"></i>重置
+                        </button>
+                        <button type="button" class="btn btn-outline-info" onclick="saveAsTemplate()">
+                            <i class="fas fa-file-alt me-1"></i>存为模板
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 搜索结果 -->
+    {% if results %}
+    <div class="content-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">
+                <i class="fas fa-list me-2"></i>搜索结果
+                <span class="badge bg-primary ms-2">{{ total_count }} 条</span>
+            </h5>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="selectAll" onchange="toggleSelectAll()">
+                <label class="form-check-label" for="selectAll">全选</label>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-modern">
+                <thead>
+                    <tr>
+                        <th width="40"><input type="checkbox" id="selectAllHeader" onchange="toggleSelectAll()"></th>
+                        <th>编号</th>
+                        <th>标题</th>
+                        <th>部门</th>
+                        <th>类型</th>
+                        <th>状态</th>
+                        <th>优先级</th>
+                        <th>风险</th>
+                        <th>更新时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in results %}
+                    <tr>
+                        <td><input type="checkbox" class="select-item" value="{{ item.id }}"></td>
+                        <td>{{ item.ledger_no }}</td>
+                        <td>
+                            <a href="{% url 'ledger:detail' item.id %}">{{ item.title }}</a>
+                        </td>
+                        <td>{{ item.dept.name }}</td>
+                        <td>{{ item.get_ledger_type_display }}</td>
+                        <td>
+                            <span class="status-badge status-{{ item.status }}">
+                                {{ item.status_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge bg-{% if item.priority == 'urgent' %}danger{% elif item.priority == 'high' %}warning{% else %}secondary{% endif %}">
+                                {{ item.get_priority_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="risk-badge risk-{{ item.risk_level }}">
+                                {{ item.get_risk_level_display }}
+                            </span>
+                        </td>
+                        <td>{{ item.update_time|date:"Y-m-d H:i" }}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{% url 'ledger:detail' item.id %}" class="btn btn-outline-primary">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <a href="{% url 'ledger:edit' item.id %}" class="btn btn-outline-secondary">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        {% if is_paginated %}
+        <nav aria-label="Page navigation" class="mt-4">
+            <ul class="pagination justify-content-center">
+                {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page=1{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+
+                {% for num in paginator.page_range %}
+                {% if page_obj.number == num %}
+                <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ num }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">{{ num }}</a>
+                </li>
+                {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-right"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ paginator.num_pages }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                        <i class="fas fa-angle-double-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+    {% elif request.GET %}
+    <div class="content-card">
+        <div class="card-body text-center py-5">
+            <i class="fas fa-search fa-3x text-muted mb-3"></i>
+            <p class="text-muted">未找到匹配的结果</p>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% block extra_js %}
+<script>
+// 全选
+function toggleSelectAll() {
+    const selectAll = document.getElementById('selectAll') || document.getElementById('selectAllHeader');
+    const checkboxes = document.querySelectorAll('.select-item');
+    checkboxes.forEach(cb => cb.checked = selectAll.checked);
+    updateExportButton();
+}
+
+// 更新导出按钮状态
+document.querySelectorAll('.select-item').forEach(cb => {
+    cb.addEventListener('change', updateExportButton);
+});
+
+function updateExportButton() {
+    const checked = document.querySelectorAll('.select-item:checked').length;
+    const exportBtn = document.getElementById('exportBtn');
+    exportBtn.disabled = checked === 0;
+}
+
+// 重置表单
+function resetForm() {
+    document.getElementById('searchForm').reset();
+    window.location.href = window.location.pathname;
+}
+
+// 导出选中
+function exportSelected() {
+    const ids = Array.from(document.querySelectorAll('.select-item:checked')).map(cb => cb.value);
+    if (ids.length === 0) {
+        alert('请先选择要导出的记录！');
+        return;
+    }
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/ledger/export/';
+    form.target = '_blank';
+
+    const csrf = document.createElement('input');
+    csrf.type = 'hidden';
+    csrf.name = 'csrfmiddlewaretoken';
+    csrf.value = getCookie('csrftoken');
+    form.appendChild(csrf);
+
+    const idsInput = document.createElement('input');
+    idsInput.type = 'hidden';
+    idsInput.name = 'ids';
+    idsInput.value = ids.join(',');
+    form.appendChild(idsInput);
+
+    document.body.appendChild(form);
+    form.submit();
+    document.body.removeChild(form);
+}
+
+// 保存搜索条件
+function saveSearchCondition() {
+    const conditionName = prompt('请输入搜索条件名称：');
+    if (!conditionName) return;
+
+    const form = document.getElementById('searchForm');
+    const formData = new FormData(form);
+    const params = new URLSearchParams(formData).toString();
+
+    fetch('/api/search/save-condition/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({
+            name: conditionName,
+            params: params
+        })
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            alert('保存成功！');
+        } else {
+            alert('保存失败：' + data.message);
+        }
+    });
+}
+
+// 存为模板
+function saveAsTemplate() {
+    saveSearchCondition();
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

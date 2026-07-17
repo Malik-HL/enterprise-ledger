@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'ml:index' %}">机器学习</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'ml:list' %}">模型管理</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-chart-line me-2"></i>{{ page_title }}</h2>
+        <a href="{% url 'ml:list' %}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i>返回列表
+        </a>
+    </div>
+
+    <!-- 活跃模型卡片 -->
+    <div class="row mb-4">
+        {% for m in models %}
+        <div class="col-md-4">
+            <div class="content-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0"><i class="fas fa-brain me-2"></i>{{ m.name }}</h5>
+                    {% if m.is_default %}<span class="badge bg-warning">默认</span>{% endif %}
+                </div>
+                <div class="row small">
+                    <div class="col-6"><strong>类型：</strong>{{ m.get_model_type_display }}</div>
+                    <div class="col-6"><strong>版本：</strong>v{{ m.version }}</div>
+                    <div class="col-6"><strong>目的：</strong>{{ m.get_purpose_display }}</div>
+                    <div class="col-6"><strong>训练样本：</strong>{{ m.train_samples }}</div>
+                    <div class="col-6"><strong>测试样本：</strong>{{ m.test_samples }}</div>
+                    <div class="col-6"><strong>创建时间：</strong>{{ m.created_at|date:"Y-m-d" }}</div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12">
+            <div class="alert alert-info">暂无活跃模型，请先 <a href="{% url 'ml:train' %}">训练模型</a>。</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- 评估指标（来自最新训练记录） -->
+    {% if latest_record %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-clipboard-check me-2"></i>最新训练指标</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col">
+                            <div class="h2 mb-0 text-success">{{ latest_record.test_accuracy|stringformat:".2f" }}%</div>
+                            <small class="text-muted">准确率</small>
+                        </div>
+                        <div class="col">
+                            <div class="h2 mb-0 text-primary">{{ latest_record.test_precision|stringformat:".2f" }}%</div>
+                            <small class="text-muted">精确率</small>
+                        </div>
+                        <div class="col">
+                            <div class="h2 mb-0 text-warning">{{ latest_record.test_recall|stringformat:".2f" }}%</div>
+                            <small class="text-muted">召回率</small>
+                        </div>
+                        <div class="col">
+                            <div class="h2 mb-0 text-info">{{ latest_record.test_f1|stringformat:".2f" }}%</div>
+                            <small class="text-muted">F1分数</small>
+                        </div>
+                        <div class="col">
+                            <div class="h2 mb-0 text-secondary">{{ latest_record.auc_score|stringformat:".2f" }}</div>
+                            <small class="text-muted">AUC</small>
+                        </div>
+                        <div class="col">
+                            <div class="h2 mb-0">{{ latest_record.test_samples }}</div>
+                            <small class="text-muted">测试样本</small>
+                        </div>
+                    </div>
+                    <div class="text-center mt-2">
+                        <small class="text-muted">训练时间：{{ latest_record.started_at|date:"Y-m-d H:i" }}
+                        {% if latest_record.completed_at %} → {{ latest_record.completed_at|date:"H:i:s" }}{% endif %}
+                        &nbsp;|&nbsp; 训练记录ID：#{{ latest_record.id }}</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 训练历史记录 -->
+    <div class="row">
+        <div class="col-12">
+            <div class="content-card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-history me-2"></i>训练历史</h5>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>模型</th>
+                                <th>训练样本</th>
+                                <th>测试样本</th>
+                                <th>准确率</th>
+                                <th>精确率</th>
+                                <th>召回率</th>
+                                <th>F1</th>
+                                <th>状态</th>
+                                <th>训练时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in training_records %}
+                            <tr>
+                                <td>{{ record.id }}</td>
+                                <td>
+                                    <strong>{{ record.model.name }}</strong>
+                                    <br><small class="text-muted">{{ record.model.get_model_type_display }}</small>
+                                </td>
+                                <td>{{ record.train_samples }}</td>
+                                <td>{{ record.test_samples }}</td>
+                                <td>
+                                    {% if record.test_accuracy > 0 %}<span class="badge bg-success">{{ record.test_accuracy|stringformat:".2f" }}%</span>{% else %}-{% endif %}
+                                </td>
+                                <td>
+                                    {% if record.test_precision > 0 %}{{ record.test_precision|stringformat:".2f" }}%{% else %}-{% endif %}
+                                </td>
+                                <td>
+                                    {% if record.test_recall > 0 %}{{ record.test_recall|stringformat:".2f" }}%{% else %}-{% endif %}
+                                </td>
+                                <td>
+                                    {% if record.test_f1 > 0 %}{{ record.test_f1|stringformat:".2f" }}%{% else %}-{% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-{% if record.status == 'completed' %}success{% elif record.status == 'running' %}warning{% elif record.status == 'failed' %}danger{% else %}secondary{% endif %}">
+                                        {{ record.get_status_display }}
+                                    </span>
+                                </td>
+                                <td><small>{{ record.started_at|date:"Y-m-d H:i" }}</small></td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="10" class="text-center text-muted py-5">
+                                    <i class="fas fa-brain fa-3x mb-3 d-block"></i>
+                                    暂无训练记录
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if training_records.has_other_pages %}
+                <div class="card-footer">
+                    <nav><ul class="pagination justify-content-center mb-0">
+                        {% if training_records.has_previous %}
+                        <li class="page-item"><a class="page-link" href="?page={{ training_records.previous_page_number }}">上一页</a></li>
+                        {% endif %}
+                        <li class="page-item disabled"><span class="page-link">第 {{ training_records.number }} / {{ training_records.paginator.num_pages }} 页</span></li>
+                        {% if training_records.has_next %}
+                        <li class="page-item"><a class="page-link" href="?page={{ training_records.next_page_number }}">下一页</a></li>
+                        {% endif %}
+                    </ul></nav>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

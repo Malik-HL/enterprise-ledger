@@ -1,0 +1,51 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# --- Django runtime ---
+db.sqlite3
+*.sqlite3
+staticfiles/
+media/
+logs/
+*.log
+__pycache__/
+
+# --- OpenClaw workspace internals (not part of the app) ---
+.openclaw/
+memory/
+skills/
+.consolidate-state.json
+AGENTS.md
+SOUL.md
+TOOLS.md
+USER.md
+IDENTITY.md
+HEARTBEAT.md
+MEMORY.md
+BOOTSTRAP.md
+
+# --- Project debug / scratch scripts ---
+check_context.py
+fix_all.py
+fix_bad_urls.py
+find_bad_urls.py
+scan2.py
+scan_urls.py
+test_auth.py
+test_pages.py
+generate_test_data.py
+_*.py
+
+# --- Misc docs (workspace noise) ---
+*.md
+!DEPLOY.md
+!README.md
+
+# --- Env / secrets ---
+.env
+*.env

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ page_title|default:'企业台账管理系统' }}{% endblock %} - 企业各部门业绩综合台账大数据智能管理系统</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- ECharts -->
+    <script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+    <!-- LuckySheet (仿Excel在线表格) -->
+    <link href="https://cdn.jsdelivr.net/npm/luckysheet@latest/dist/plugins/css/pluginsCss.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/luckysheet@latest/dist/assets/css/luckysheet.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/luckysheet@latest/dist/assets/plugin.js"></script>
+    
+    {% load static %}
+    <link href="{% static 'css/custom.css' %}" rel="stylesheet">
+    
+    {% block extra_css %}{% endblock %}
+    
+    <style>
+        /* ===== 企业级系统样式 ===== */
+        :root {
+            --primary-color: #1a73e8;
+            --success-color: #34a853;
+            --warning-color: #fbbc04;
+            --danger-color: #ea4335;
+            --sidebar-bg: #1a1a2e;
+            --sidebar-width: 240px;
+        }
+        
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            background-color: #f5f7fa;
+            font-size: 14px;
+        }
+        
+        /* 侧边栏 */
+        .sidebar {
+            position: fixed;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: var(--sidebar-width);
+            background: var(--sidebar-bg);
+            z-index: 1000;
+            overflow-y: auto;
+            transition: transform 0.3s;
+        }
+        
+        .sidebar .logo {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            color: #fff;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 0 16px;
+        }
+        
+        .sidebar .logo i {
+            margin-right: 10px;
+            color: var(--primary-color);
+        }
+        
+        .sidebar .nav-section {
+            padding: 8px 0;
+        }
+        
+        .sidebar .nav-section-title {
+            color: rgba(255,255,255,0.4);
+            font-size: 11px;
+            padding: 12px 20px 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .sidebar .nav-item {
+            margin: 2px 12px;
+        }
+        
+        .sidebar .nav-link {
+            color: rgba(255,255,255,0.7);
+            border-radius: 8px;
+            padding: 10px 16px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+        }
+        
+        .sidebar .nav-link i {
+            width: 24px;
+            margin-right: 10px;
+            text-align: center;
+        }
+        
+        .sidebar .nav-link:hover, .sidebar .nav-link.active {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+        
+        .sidebar .nav-link.active {
+            background: var(--primary-color) !important;
+        }
+        
+        /* 主内容区 */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+        }
+        
+        /* 顶部导航 */
+        .topbar {
+            height: 60px;
+            background: #fff;
+            border-bottom: 1px solid #e8eaed;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        
+        .topbar .breadcrumb-item a {
+            color: var(--primary-color);
+            text-decoration: none;
+        }
+        
+        .topbar .user-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        /* 页面标题 */
+        .page-header {
+            padding: 20px 24px;
+            background: #fff;
+            border-bottom: 1px solid #e8eaed;
+            margin-bottom: 0;
+        }
+        
+        .page-header h4 {
+            margin: 0;
+            font-weight: 600;
+            color: #202124;
+        }
+        
+        /* 内容卡片 */
+        .content-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 16px 24px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        
+        /* 统计数字卡片 */
+        .stat-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            border-left: 4px solid var(--primary-color);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .stat-card .stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #202124;
+        }
+        
+        .stat-card .stat-label {
+            color: #5f6368;
+            font-size: 13px;
+            margin-top: 4px;
+        }
+        
+        .stat-card .stat-icon {
+            font-size: 32px;
+            opacity: 0.8;
+        }
+        
+        /* 按钮样式 */
+        .btn-primary {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+        }
+        
+        .btn-primary:hover {
+            background-color: #1557b0;
+            border-color: #1557b0;
+        }
+        
+        /* 风险标识 */
+        .risk-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .risk-0 { background: #e6f4ea; color: #1e8e3e; }
+        .risk-1 { background: #e8f0fe; color: #1a73e8; }
+        .risk-2 { background: #fef7e0; color: #f9ab00; }
+        .risk-3 { background: #fce8e6; color: #d93025; }
+        
+        /* 涉密数据标识 */
+        .sensitive-tag {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+            color: #fff;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        
+        /* 表格样式 */
+        .table-modern {
+            font-size: 13px;
+        }
+        
+        .table-modern thead th {
+            background: #f8f9fa;
+            border-bottom: 2px solid #dee2e6;
+            font-weight: 600;
+            color: #202124;
+            white-space: nowrap;
+        }
+        
+        .table-modern tbody tr:hover {
+            background: #f8f9fa;
+        }
+        
+        /* 状态徽章 */
+        .status-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        /* 搜索框 */
+        .search-box {
+            position: relative;
+        }
+        
+        .search-box input {
+            padding-left: 36px;
+            border-radius: 20px;
+        }
+        
+        .search-box i {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #9aa0a6;
+        }
+        
+        /* ECharts容器 */
+        .chart-container {
+            width: 100%;
+            height: 400px;
+        }
+        
+        /* 加载状态 */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+        }
+        
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            .main-content {
+                margin-left: 0;
+            }
+        }
+        
+        /* 仿Excel表格 */
+        #luckysheet-container {
+            width: 100%;
+            height: 600px;
+        }
+        
+        /* 模型效果展示 */
+        .metric-bar {
+            height: 24px;
+            background: #e8eaed;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .metric-bar-fill {
+            height: 100%;
+            border-radius: 12px;
+            transition: width 0.5s ease;
+        }
+    </style>
+</head>
+<body>
+    <!-- 侧边栏 -->
+    <nav class="sidebar" id="sidebar">
+        <div class="logo">
+            <i class="fas fa-database"></i>
+            企业台账系统
+        </div>
+        
+        <div class="nav-section">
+            <div class="nav-section-title">台账管理</div>
+            <div class="nav-item">
+                <a href="{% url 'ledger:index' %}" class="nav-link {% if request.path == '/' or request.path == '/ledger/' %}active{% endif %}">
+                    <i class="fas fa-home"></i>台账总览
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'ledger:list' %}" class="nav-link {% if 'ledger/list' in request.path %}active{% endif %}">
+                    <i class="fas fa-list"></i>台账列表
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'ledger:create' %}" class="nav-link {% if 'ledger/create' in request.path %}active{% endif %}">
+                    <i class="fas fa-plus-circle"></i>新建台账
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'ledger:archive_list' %}" class="nav-link {% if 'archive' in request.path %}active{% endif %}">
+                    <i class="fas fa-archive"></i>归档管理
+                </a>
+            </div>
+        </div>
+        
+        <div class="nav-section">
+            <div class="nav-section-title">数据分析</div>
+            <div class="nav-item">
+                <a href="{% url 'analysis:dashboard' %}" class="nav-link {% if 'analysis' in request.path %}active{% endif %}">
+                    <i class="fas fa-chart-line"></i>数据大屏
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'analysis:stats' %}" class="nav-link {% if 'analysis/stats' in request.path %}active{% endif %}">
+                    <i class="fas fa-chart-bar"></i>统计分析
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'analysis:cleaning' %}" class="nav-link {% if 'analysis/cleaning' in request.path %}active{% endif %}">
+                    <i class="fas fa-broom"></i>数据清洗
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'analysis:search' %}" class="nav-link {% if 'analysis/search' in request.path %}active{% endif %}">
+                    <i class="fas fa-search"></i>高级检索
+                </a>
+            </div>
+        </div>
+        
+        <div class="nav-section">
+            <div class="nav-section-title">智能分类</div>
+            <div class="nav-item">
+                <a href="{% url 'ml:index' %}" class="nav-link {% if 'ml/' == request.path or 'ml/index' in request.path %}active{% endif %}">
+                    <i class="fas fa-brain"></i>智能分类
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'ml:train' %}" class="nav-link {% if 'ml/train' in request.path %}active{% endif %}">
+                    <i class="fas fa-dumbbell"></i>模型训练
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'ml:evaluate' %}" class="nav-link {% if 'ml/evaluate' in request.path %}active{% endif %}">
+                    <i class="fas fa-tasks"></i>模型评估
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'ml:risk' %}" class="nav-link {% if 'ml/risk' in request.path %}active{% endif %}">
+                    <i class="fas fa-exclamation-triangle"></i>风险识别
+                </a>
+            </div>
+        </div>
+        
+        <div class="nav-section">
+            <div class="nav-section-title">系统管理</div>
+            <div class="nav-item">
+                <a href="{% url 'system:log_list' %}" class="nav-link {% if 'system/log' in request.path %}active{% endif %}">
+                    <i class="fas fa-history"></i>操作日志
+                </a>
+            </div>
+            <div class="nav-item">
+                <a href="{% url 'system:backup_list' %}" class="nav-link {% if 'system/backup' in request.path %}active{% endif %}">
+                    <i class="fas fa-save"></i>数据备份
+                </a>
+            </div>
+            {% if request.user.is_superuser %}
+            <div class="nav-item">
+                <a href="{% url 'system:user_list' %}" class="nav-link {% if 'system/user' in request.path %}active{% endif %}">
+                    <i class="fas fa-users-cog"></i>用户管理
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </nav>
+    
+    <!-- 主内容区 -->
+    <main class="main-content">
+        <!-- 顶部导航 -->
+        <header class="topbar">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb mb-0">
+                    <li class="breadcrumb-item"><a href="/"><i class="fas fa-home"></i></a></li>
+                    {% block breadcrumb %}{% endblock %}
+                    <li class="breadcrumb-item active" aria-current="page">{{ page_title|default:'当前位置' }}</li>
+                </ol>
+            </nav>
+            
+            <div class="user-info">
+                <span class="text-muted"><i class="fas fa-user-circle"></i> {{ request.user.username }}</span>
+                {% if request.user.is_superuser %}
+                <span class="badge bg-danger">管理员</span>
+                {% else %}
+                <span class="badge bg-secondary">工作人员</span>
+                {% endif %}
+            </div>
+        </header>
+        
+        <!-- 页面内容 -->
+        {% block content %}{% endblock %}
+    </main>
+    
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <!-- Axios -->
+    <script src="https://cdn.bootcdn.net/ajax/libs/axios/1.4.0/axios.min.js"></script>
+    
+    {% block extra_js %}{% endblock %}
+    
+    <script>
+        // ===== 全局工具函数 =====
+        
+        // Toast 提示
+        function showToast(message, type = 'info') {
+            const colors = {
+                'success': 'bg-success',
+                'error': 'bg-danger',
+                'warning': 'bg-warning',
+                'info': 'bg-info'
+            };
+            const toast = document.createElement('div');
+            toast.className = `toast align-items-center text-white ${colors[type] || 'bg-info'} position-fixed`;
+            toast.style.cssText = 'top: 80px; right: 24px; z-index: 9999; min-width: 280px;';
+            toast.innerHTML = `
+                <div class="d-flex">
+                    <div class="toast-body">${message}</div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                </div>
+            `;
+            document.body.appendChild(toast);
+            const bsToast = new bootstrap.Toast(toast);
+            bsToast.show();
+            toast.addEventListener('hidden.bs.toast', () => toast.remove());
+        }
+        
+        // API 请求封装
+        async function apiRequest(url, method = 'GET', data = null) {
+            try {
+                const config = {
+                    method,
+                    url,
+                    headers: {
+                        'X-CSRFToken': getCSRFToken(),
+                        'Content-Type': 'application/json'
+                    }
+                };
+                if (data) {
+                    config.data = method === 'GET' ? { params: data } : data;
+                }
+                const response = await axios(config);
+                return response.data;
+            } catch (error) {
+                if (error.response) {
+                    return error.response.data;
+                }
+                return { code: 1, msg: '网络错误' };
+            }
+        }
+        
+        // 获取 CSRF Token
+        function getCSRFToken() {
+            const name = 'csrftoken';
+            let cookieValue = null;
+            document.cookie.split(';').forEach(item => {
+                const [key, val] = item.trim().split('=');
+                if (key === name) cookieValue = decodeURIComponent(val);
+            });
+            return cookieValue || '';
+        }
+        
+        // 确认对话框
+        function confirmAction(message, callback) {
+            if (confirm(message)) {
+                callback();
+            }
+        }
+        
+        // 格式化日期
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            const d = new Date(dateStr);
+            return d.toLocaleString('zh-CN');
+        }
+        
+        // 格式化文件大小
+        function formatFileSize(bytes) {
+            if (!bytes) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return (bytes / Math.pow(k, i)).toFixed(2) + ' ' + sizes[i];
+        }
+        
+        // 风险等级颜色
+        function getRiskColor(level) {
+            const colors = {0: '#34a853', 1: '#1a73e8', 2: '#fbbc04', 3: '#ea4335'};
+            return colors[level] || '#888';
+        }
+    </script>
+</body>
+</html>

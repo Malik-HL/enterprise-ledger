@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'analysis:dashboard' %}">数据分析</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-broom me-2"></i>{{ page_title }}</h2>
+        <button class="btn btn-outline-secondary" onclick="refreshStatus()">
+            <i class="fas fa-sync-alt me-1"></i>刷新状态
+        </button>
+    </div>
+
+    <!-- 清洗统计 -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-info">
+                    <i class="fas fa-database"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.total_records }}</div>
+                    <div class="stat-label">总记录数</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-warning">
+                    <i class="fas fa-exclamation-circle"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.problem_records }}</div>
+                    <div class="stat-label">问题记录</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-success">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.fixed_records }}</div>
+                    <div class="stat-label">已修复</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-primary">
+                    <i class="fas fa-percentage"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.data_quality }}%</div>
+                    <div class="stat-label">数据质量</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 清洗操作 -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-tools me-2"></i>清洗操作</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <button class="btn btn-lg btn-outline-primary w-100" onclick="startCleaning('deduplicate')">
+                                <i class="fas fa-clone fa-2x mb-2 d-block"></i>
+                                去重清洗
+                            </button>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-lg btn-outline-success w-100" onclick="startCleaning('format')">
+                                <i class="fas fa-indent fa-2x mb-2 d-block"></i>
+                                格式规范
+                            </button>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-lg btn-outline-warning w-100" onclick="startCleaning('anomaly')">
+                                <i class="fas fa-search fa-2x mb-2 d-block"></i>
+                                异常检测
+                            </button>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-lg btn-outline-info w-100" onclick="startCleaning('all')">
+                                <i class="fas fa-broom fa-2x mb-2 d-block"></i>
+                                全部清洗
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 清洗进度 -->
+    <div class="row mb-4" id="cleaningProgress" style="display: none;">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-spinner fa-spin me-2"></i>清洗进行中...</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">当前操作：<span id="currentOperation">准备中...</span></label>
+                        <div class="progress" style="height: 25px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary"
+                                 id="progressBar" role="progressbar" style="width: 0%;">
+                                <span id="progressText">0%</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3">
+                            <small class="text-muted">已处理：</small>
+                            <strong id="processedCount">0</strong>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-muted">发现问题：</small>
+                            <strong id="problemCount" class="text-warning">0</strong>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-muted">已修复：</small>
+                            <strong id="fixedCount" class="text-success">0</strong>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-muted">耗时：</small>
+                            <strong id="elapsedTime">0s</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 清洗结果报告 -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-clipboard-check me-2"></i>清洗结果报告</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-modern">
+                            <thead>
+                                <tr>
+                                    <th>清洗时间</th>
+                                    <th>操作类型</th>
+                                    <th>处理记录数</th>
+                                    <th>问题记录数</th>
+                                    <th>已修复数</th>
+                                    <th>状态</th>
+                                    <th>操作人</th>
+                                    <th>详情</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for record in cleaning_history %}
+                                <tr>
+                                    <td>{{ record.clean_time|date:"Y-m-d H:i" }}</td>
+                                    <td>
+                                        <span class="badge bg-{% if record.operation == 'deduplicate' %}primary{% elif record.operation == 'format' %}success{% elif record.operation == 'anomaly' %}warning{% else %}info{% endif %}">
+                                            {{ record.get_operation_display }}
+                                        </span>
+                                    </td>
+                                    <td>{{ record.processed_count }}</td>
+                                    <td>
+                                        {% if record.problem_count > 0 %}
+                                        <span class="text-warning">{{ record.problem_count }}</span>
+                                        {% else %}
+                                        <span class="text-muted">0</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="text-success">{{ record.fixed_count }}</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-{% if record.status == 'success' %}success{% elif record.status == 'partial' %}warning{% else %}danger{% endif %}">
+                                            {{ record.get_status_display }}
+                                        </span>
+                                    </td>
+                                    <td>{{ record.user.get_full_name|default:record.user.username }}</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" onclick="viewDetail({{ record.id }})">
+                                            <i class="fas fa-eye"></i> 详情
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted py-5">
+                                        <i class="fas fa-history fa-3x mb-3"></i>
+                                        <p>暂无清洗记录</p>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 常见问题说明 -->
+    <div class="row">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i>常见问题说明</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-clone text-primary me-2"></i>去重清洗</h6>
+                            <ul>
+                                <li>检测并合并重复的台账记录</li>
+                                <li>基于台账编号、标题、内容进行匹配</li>
+                                <li>保留最新更新的一条记录</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-indent text-success me-2"></i>格式规范</h6>
+                            <ul>
+                                <li>统一日期格式为 YYYY-MM-DD</li>
+                                <li>去除字段首尾空格</li>
+                                <li>规范部门名称、台账类型等枚举值</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-search text-warning me-2"></i>异常检测</h6>
+                            <ul>
+                                <li>检测超期未完成的台账</li>
+                                <li>识别异常的优先级、风险等级</li>
+                                <li>发现逻辑错误的字段组合</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-broom text-info me-2"></i>全部清洗</h6>
+                            <ul>
+                                <li>依次执行上述三种清洗操作</li>
+                                <li>生成完整的清洗报告</li>
+                                <li>建议数据质量较低时执行</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 开始清洗（同步调用后端 /analysis/cleaning/run/）
+function startCleaning(operation) {
+    if (!confirm(`确定要执行${getOperationName(operation)}操作吗？`)) {
+        return;
+    }
+
+    // 显示进度条
+    const progressBox = document.getElementById('cleaningProgress');
+    progressBox.style.display = 'block';
+    document.getElementById('currentOperation').textContent = getOperationName(operation);
+
+    // 进度动画（后端为同步接口，通过动画告知用户正在处理）
+    let progress = 0;
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const startTime = Date.now();
+    const progressInterval = setInterval(() => {
+        progress = Math.min(progress + Math.random() * 15, 90);
+        progressBar.style.width = progress + '%';
+        progressText.textContent = Math.floor(progress) + '%';
+        document.getElementById('elapsedTime').textContent =
+            Math.floor((Date.now() - startTime) / 1000) + 's';
+    }, 300);
+
+    // 发起同步清洗请求
+    fetch('/analysis/cleaning/run/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: 'operation=' + encodeURIComponent(operation)
+    }).then(res => res.json()).then(data => {
+        clearInterval(progressInterval);
+        if (data.code === 0) {
+            const r = data.data || {};
+            const anomalies = r.anomalies || [];
+            const problemCount = anomalies.reduce((s, a) => s + (a.count || 0), 0);
+            const fixedCount = Object.values(r.nulls_filled || {}).reduce((s, v) => s + (v || 0), 0);
+
+            progressBar.style.width = '100%';
+            progressText.textContent = '100%';
+            document.getElementById('processedCount').textContent = r.original_count || 0;
+            document.getElementById('problemCount').textContent = problemCount;
+            document.getElementById('fixedCount').textContent = fixedCount;
+            document.getElementById('elapsedTime').textContent =
+                Math.floor((Date.now() - startTime) / 1000) + 's';
+
+            alert(`清洗完成！\n原始记录：${r.original_count}\n检测异常：${anomalies.length} 项\n问题记录：${problemCount}\n填充字段：${fixedCount}`);
+            setTimeout(() => location.reload(), 500);
+        } else {
+            progressBox.style.display = 'none';
+            alert('清洗失败：' + (data.msg || '未知错误'));
+        }
+    }).catch(err => {
+        clearInterval(progressInterval);
+        progressBox.style.display = 'none';
+        alert('请求失败：' + err);
+    });
+}
+
+// 获取操作名称
+function getOperationName(operation) {
+    const names = {
+        'deduplicate': '去重清洗',
+        'format': '格式规范',
+        'anomaly': '异常检测',
+        'all': '全部清洗'
+    };
+    return names[operation] || '未知操作';
+}
+
+// 查看详情
+function viewDetail(id) {
+    // 后端暂无详情页，跳转到台账列表过滤界面作为占位
+    window.location.href = '/ledger/?cleaning_id=' + id;
+}
+
+// 刷新状态
+function refreshStatus() {
+    location.reload();
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

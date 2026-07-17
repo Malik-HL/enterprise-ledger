@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'system:index' %}">系统管理</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'system:log_list' %}">操作日志</a></li>
+        <li class="breadcrumb-item active">日志详情</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-info-circle me-2"></i>{{ page_title }}</h2>
+        <a href="{% url 'system:log_list' %}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i>返回列表
+        </a>
+    </div>
+
+    <div class="row">
+        <!-- 日志详细信息 -->
+        <div class="col-lg-8">
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-file-alt me-2"></i>日志详细信息</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="text-muted" width="20%"><strong>日志ID</strong></td>
+                            <td><code>{{ log.id }}</code></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted"><strong>操作人</strong></td>
+                            <td>
+                                <i class="fas fa-user me-1"></i>
+                                {% if log.user %}
+                                    {{ log.user.get_full_name|default:log.user.username }}
+                                    <small class="text-muted">({{ log.user.username }})</small>
+                                {% else %}
+                                    <span class="text-muted">系统</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted"><strong>操作时间</strong></td>
+                            <td>{{ log.timestamp|date:"Y年m月d日 H:i:s" }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted"><strong>IP地址</strong></td>
+                            <td><code>{{ log.ip_address }}</code></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted"><strong>操作类型</strong></td>
+                            <td>
+                                <span class="badge bg-{% if log.action == 'create' %}success{% elif log.action == 'update' %}primary{% elif log.action == 'delete' %}danger{% elif log.action == 'view' %}secondary{% else %}info{% endif %}">
+                                    {{ log.get_action_display }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted"><strong>资源类型</strong></td>
+                            <td><code>{{ log.resource_type|default:"-" }}</code></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted"><strong>资源ID</strong></td>
+                            <td>{{ log.resource_id|default:"-" }}</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 完整描述 -->
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-align-left me-2"></i>操作描述</h5>
+                </div>
+                <div class="card-body">
+                    <div class="bg-light p-3 rounded">
+                        {{ log.description|linebreaks }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- 变更前后数据对比 -->
+            {% if log.before_data or log.after_data %}
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-exchange-alt me-2"></i>数据变更</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        {% if log.before_data %}
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-minus-circle text-danger me-2"></i>变更前</h6>
+                            <pre class="bg-light p-3 rounded"><code>{{ log.before_data|pprint }}</code></pre>
+                        </div>
+                        {% endif %}
+                        {% if log.after_data %}
+                        <div class="col-md-6">
+                            <h6><i class="fas fa-plus-circle text-success me-2"></i>变更后</h6>
+                            <pre class="bg-light p-3 rounded"><code>{{ log.after_data|pprint }}</code></pre>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 右侧信息 -->
+        <div class="col-lg-4">
+            <!-- 相关信息 -->
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-link me-2"></i>相关信息</h5>
+                </div>
+                <div class="card-body">
+                    {% if log.resource_type and log.resource_id %}
+                    <p class="mb-2">
+                        <strong>资源链接：</strong><br>
+                        <a href="/{{ log.resource_type }}/{{ log.resource_id }}/" target="_blank" class="btn btn-sm btn-outline-primary mt-1">
+                            <i class="fas fa-external-link-alt me-1"></i>查看资源
+                        </a>
+                    </p>
+                    {% endif %}
+
+                    <p class="mb-2">
+                        <strong>用户代理：</strong><br>
+                        <small class="text-muted">{{ log.user_agent|default:"未知"|truncatechars:100 }}</small>
+                    </p>
+
+                    <p class="mb-0">
+                        <strong>会话ID：</strong><br>
+                        <code>{{ log.session_id|default:"-" }}</code>
+                    </p>
+                </div>
+            </div>
+
+            <!-- 同用户操作 -->
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-user-clock me-2"></i>同用户操作</h5>
+                </div>
+                <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                    {% for related_log in related_logs %}
+                    <div class="border-bottom pb-2 mb-2">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <span class="badge bg-{{ related_log.action }}">{{ related_log.get_action_display }}</span>
+                                <small class="text-muted d-block mt-1">{{ related_log.timestamp|date:"H:i:s" }}</small>
+                            </div>
+                            <a href="{% url 'system:log_detail' related_log.id %}" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                        </div>
+                        <small>{{ related_log.description|truncatechars:50 }}</small>
+                    </div>
+                    {% empty %}
+                    <p class="text-muted text-center py-3">暂无相关操作</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 高亮差异
+document.addEventListener('DOMContentLoaded', function() {
+    // 如果有 before_data 和 after_data，可以尝试高亮显示差异
+    const beforePre = document.querySelector('pre:has(code:contains("变更前"))');
+    const afterPre = document.querySelector('pre:has(code:contains("变更后"))');
+
+    if (beforePre && afterPre) {
+        // 这里可以添加差异对比的高亮逻辑
+        console.log('Data comparison available');
+    }
+});
+
+// 导出为PDF
+function exportPDF() {
+    window.print();
+}
+</script>
+
+<style>
+pre {
+    max-height: 400px;
+    overflow-y: auto;
+    font-size: 0.85rem;
+}
+
+.table td {
+    vertical-align: middle;
+}
+</style>
+{% endblock %}
+{% endblock %}

@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'ml:index' %}">机器学习</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-brain me-2"></i>{{ page_title }}</h2>
+        <div class="btn-group">
+            <a href="{% url 'ml:train' %}" class="btn btn-primary">
+                <i class="fas fa-play me-1"></i>训练新模型
+            </a>
+            <button class="btn btn-outline-secondary" onclick="refreshModels()">
+                <i class="fas fa-sync-alt me-1"></i>刷新
+            </button>
+        </div>
+    </div>
+
+    <!-- 可用模型列表 -->
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-cubes me-2"></i>可用模型</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        {% for model_type in available_models %}
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100 border-{% if model_type.is_default %}primary{% else %}secondary{% endif %}">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start mb-3">
+                                        <h5 class="card-title">
+                                            <i class="fas fa-{{ model_type.icon }} me-2"></i>{{ model_type.name }}
+                                        </h5>
+                                        {% if model_type.is_default %}
+                                        <span class="badge bg-primary">默认</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="card-text text-muted">{{ model_type.description }}</p>
+                                    <div class="mb-3">
+                                        <small class="text-muted">适用场景：</small>
+                                        <br>
+                                        {% for scenario in model_type.scenarios %}
+                                        <span class="badge bg-light text-dark me-1">{{ scenario }}</span>
+                                        {% endfor %}
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <small class="text-muted">
+                                            <i class="fas fa-chart-line me-1"></i>
+                                            平均准确率：{{ model_type.avg_accuracy }}%
+                                        </small>
+                                        <button class="btn btn-sm btn-{% if model_type.is_default %}success{% else %}primary{% endif %}"
+                                                onclick="setAsDefault({{ model_type.id }}, '{{ model_type.name }}')">
+                                            {% if model_type.is_default %}
+                                            <i class="fas fa-check me-1"></i>当前默认
+                                            {% else %}
+                                            设为默认
+                                            {% endif %}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 已训练模型列表 -->
+    <div class="content-card">
+        <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-history me-2"></i>已训练模型</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-modern">
+                <thead>
+                    <tr>
+                        <th>模型名称</th>
+                        <th>模型类型</th>
+                        <th>准确率</th>
+                        <th>训练时间</th>
+                        <th>调用次数</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for model in models %}
+                    <tr>
+                        <td>
+                            <strong>{{ model.name }}</strong>
+                            {% if model.is_default %}
+                            <span class="badge bg-primary ms-2">默认</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ model.get_model_type_display }}</td>
+                        <td>
+                            <div class="progress" style="height: 20px; min-width: 100px;">
+                                <div class="progress-bar bg-{% if model.accuracy >= 80 %}success{% elif model.accuracy >= 60 %}warning{% else %}danger{% endif %}"
+                                     style="width: {{ model.accuracy }}%;">
+                                    {{ model.accuracy|floatformat:1 }}%
+                                </div>
+                            </div>
+                        </td>
+                        <td>{{ model.train_time|date:"Y-m-d H:i" }}</td>
+                        <td>
+                            <span class="badge bg-info">{{ model.call_count }}</span>
+                        </td>
+                        <td>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="status{{ model.id }}"
+                                       {% if model.is_active %}checked{% endif %}
+                                       onchange="toggleModelStatus({{ model.id }}, this.checked)">
+                                <label class="form-check-label" for="status{{ model.id }}">
+                                    {% if model.is_active %}启用{% else %}停用{% endif %}
+                                </label>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{% url 'ml:evaluate' model.id %}" class="btn btn-outline-primary" title="评估">
+                                    <i class="fas fa-chart-bar"></i>
+                                </a>
+                                <button class="btn btn-outline-success" onclick="deployModel({{ model.id }}, '{{ model.name }}')" title="部署">
+                                    <i class="fas fa-rocket"></i>
+                                </button>
+                                <button class="btn btn-outline-danger" onclick="deleteModel({{ model.id }}, '{{ model.name }}')" title="删除">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">
+                            <i class="fas fa-inbox fa-3x mb-3"></i>
+                            <p>暂无训练好的模型</p>
+                            <a href="{% url 'ml:train' %}" class="btn btn-primary mt-2">
+                                <i class="fas fa-plus me-1"></i>开始训练
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 模型详情 Modal -->
+<div class="modal fade" id="modelDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">模型详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="modelDetailContent">
+                <!-- 动态加载 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 设为默认模型
+function setAsDefault(id, name) {
+    if (!confirm(`确定要将「${name}」设为默认模型吗？`)) {
+        return;
+    }
+
+    fetch(`/api/ml/model/${id}/set-default/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('设置失败：' + data.message);
+        }
+    });
+}
+
+// 切换模型状态
+function toggleModelStatus(id, isActive) {
+    fetch(`/api/ml/model/${id}/toggle-status/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({is_active: isActive})
+    }).then(res => res.json()).then(data => {
+        if (!data.success) {
+            alert('操作失败：' + data.message);
+            location.reload();
+        }
+    });
+}
+
+// 部署模型
+function deployModel(id, name) {
+    if (!confirm(`确定要部署模型「${name}」吗？`)) {
+        return;
+    }
+
+    fetch(`/api/ml/model/${id}/deploy/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            alert('部署成功！API地址：' + data.api_url);
+        } else {
+            alert('部署失败：' + data.message);
+        }
+    });
+}
+
+// 删除模型
+function deleteModel(id, name) {
+    if (!confirm(`确定要删除模型「${name}」吗？此操作不可恢复！`)) {
+        return;
+    }
+
+    fetch(`/api/ml/model/${id}/delete/`, {
+        method: 'DELETE',
+        headers: {'X-CSRFToken': getCookie('csrftoken')}
+    }).then(res => res.json()).then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('删除失败：' + data.message);
+        }
+    });
+}
+
+// 刷新模型列表
+function refreshModels() {
+    location.reload();
+}
+
+// 查看模型详情
+function viewModelDetail(id) {
+    fetch(`/api/ml/model/${id}/detail/`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                const model = data.model;
+                const content = `
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>基本信息</h6>
+                            <table class="table table-sm">
+                                <tr><td class="text-muted">模型名称</td><td>${model.name}</td></tr>
+                                <tr><td class="text-muted">模型类型</td><td>${model.model_type}</td></tr>
+                                <tr><td class="text-muted">训练时间</td><td>${model.train_time}</td></tr>
+                                <tr><td class="text-muted">训练轮次</td><td>${model.epochs}</td></tr>
+                            </table>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>性能指标</h6>
+                            <table class="table table-sm">
+                                <tr><td class="text-muted">准确率</td><td>${(model.accuracy * 100).toFixed(2)}%</td></tr>
+                                <tr><td class="text-muted">精确率</td><td>${(model.precision * 100).toFixed(2)}%</td></tr>
+                                <tr><td class="text-muted">召回率</td><td>${(model.recall * 100).toFixed(2)}%</td></tr>
+                                <tr><td class="text-muted">F1分数</td><td>${(model.f1_score * 100).toFixed(2)}%</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <h6>特征重要性</h6>
+                        <div id="featureChart" style="height: 300px;"></div>
+                    </div>
+                `;
+                document.getElementById('modelDetailContent').innerHTML = content;
+
+                const modal = new bootstrap.Modal(document.getElementById('modelDetailModal'));
+                modal.show();
+
+                // 渲染特征重要性图表
+                setTimeout(() => {
+                    const chart = echarts.init(document.getElementById('featureChart'));
+                    chart.setOption({
+                        tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}},
+                        xAxis: {type: 'value'},
+                        yAxis: {type: 'category', data: model.feature_names},
+                        series: [{data: model.feature_importance, type: 'bar'}]
+                    });
+                }, 100);
+            }
+        });
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

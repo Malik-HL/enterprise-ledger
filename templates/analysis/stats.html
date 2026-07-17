@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'analysis:dashboard' %}">数据分析</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-chart-bar me-2"></i>{{ page_title }}</h2>
+        <div class="btn-group">
+            <button class="btn btn-outline-primary" onclick="exportPDF()">
+                <i class="fas fa-file-pdf me-1"></i>导出PDF
+            </button>
+            <button class="btn btn-outline-success" onclick="exportExcel()">
+                <i class="fas fa-file-excel me-1"></i>导出Excel
+            </button>
+            <button class="btn btn-outline-secondary" onclick="refreshData()">
+                <i class="fas fa-sync-alt me-1"></i>刷新数据
+            </button>
+        </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-primary">
+                    <i class="fas fa-database"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ overview.total }}</div>
+                    <div class="stat-label">台账总数</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-success">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ overview.completed }}</div>
+                    <div class="stat-label">已完成</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-warning">
+                    <i class="fas fa-clock"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ overview.in_progress }}</div>
+                    <div class="stat-label">进行中</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-danger">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ overview.overdue }}</div>
+                    <div class="stat-label">超期</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 详细统计 -->
+    <div class="row mb-4">
+        <!-- 完成率 -->
+        <div class="col-md-6">
+            <div class="content-card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-percentage me-2"></i>完成率统计</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="text-muted">总体完成率</label>
+                        <div class="progress" style="height: 30px;">
+                            <div class="progress-bar bg-success" role="progressbar"
+                                 style="width: {{ overview.completion_rate }}%;"
+                                 aria-valuenow="{{ overview.completion_rate }}"
+                                 aria-valuemin="0" aria-valuemax="100">
+                                {{ overview.completion_rate }}%
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row text-center">
+                        <div class="col-6">
+                            <div class="border-end">
+                                <h3 class="text-success mb-0">{{ overview.completion_rate }}%</h3>
+                                <small class="text-muted">完成率</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <h3 class="text-danger mb-0">{{ overview.overdue_rate }}%</h3>
+                            <small class="text-muted">超期率</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 部门分布 -->
+        <div class="col-md-6">
+            <div class="content-card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-building me-2"></i>部门分布</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-sm">
+                            <thead>
+                                <tr>
+                                    <th>部门</th>
+                                    <th>总数</th>
+                                    <th>已完成</th>
+                                    <th>进行中</th>
+                                    <th>完成率</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for dept in dept_stats %}
+                                <tr>
+                                    <td><strong>{{ dept.name }}</strong></td>
+                                    <td>{{ dept.total }}</td>
+                                    <td><span class="text-success">{{ dept.completed }}</span></td>
+                                    <td><span class="text-warning">{{ dept.in_progress }}</span></td>
+                                    <td>
+                                        <div class="progress" style="height: 20px;">
+                                            <div class="progress-bar bg-{% if dept.completion_rate >= 80 %}success{% elif dept.completion_rate >= 50 %}warning{% else %}danger{% endif %}"
+                                                 style="width: {{ dept.completion_rate }}%;">
+                                                {{ dept.completion_rate }}%
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图表分析 -->
+    <div class="row mb-4">
+        <!-- 类型分布 ECharts -->
+        <div class="col-md-6">
+            <div class="content-card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-pie-chart me-2"></i>类型分布</h5>
+                </div>
+                <div class="card-body">
+                    <div id="typeChart" style="height: 350px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 趋势折线图 -->
+        <div class="col-md-6">
+            <div class="content-card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-line-chart me-2"></i>趋势分析</h5>
+                </div>
+                <div class="card-body">
+                    <div id="trendChart" style="height: 350px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 风险分布 -->
+    <div class="row">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-shield-alt me-2"></i>风险等级分布</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="text-center p-4 border rounded">
+                                <h1 class="text-success mb-0">{{ overview.risk_none }}</h1>
+                                <span class="risk-badge risk-0 mt-2 d-inline-block">无风险</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center p-4 border rounded">
+                                <h1 class="text-info mb-0">{{ overview.risk_low }}</h1>
+                                <span class="risk-badge risk-1 mt-2 d-inline-block">低风险</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center p-4 border rounded">
+                                <h1 class="text-warning mb-0">{{ overview.risk_medium }}</h1>
+                                <span class="risk-badge risk-2 mt-2 d-inline-block">中风险</span>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="text-center p-4 border rounded">
+                                <h1 class="text-danger mb-0">{{ overview.risk_high }}</h1>
+                                <span class="risk-badge risk-3 mt-2 d-inline-block">高风险</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 类型分布饼图
+const typeChart = echarts.init(document.getElementById('typeChart'));
+const typeData = {{ type_stats|safe }};
+const typeOption = {
+    tooltip: {
+        trigger: 'item',
+        formatter: '{a} <br/>{b}: {c} ({d}%)'
+    },
+    legend: {
+        orient: 'vertical',
+        left: 'left'
+    },
+    series: [{
+        name: '类型分布',
+        type: 'pie',
+        radius: '50%',
+        data: typeData,
+        emphasis: {
+            itemStyle: {
+                shadowBlur: 10,
+                shadowOffsetX: 0,
+                shadowColor: 'rgba(0, 0, 0, 0.5)'
+            }
+        }
+    }]
+};
+typeChart.setOption(typeOption);
+
+// 趋势折线图
+const trendChart = echarts.init(document.getElementById('trendChart'));
+const trendData = {{ trend_data|safe }};
+const trendOption = {
+    tooltip: {
+        trigger: 'axis'
+    },
+    legend: {
+        data: ['新建', '进行中', '已完成', '超期']
+    },
+    grid: {
+        left: '3%',
+        right: '4%',
+        bottom: '3%',
+        containLabel: true
+    },
+    xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: trendData.dates
+    },
+    yAxis: {
+        type: 'value'
+    },
+    series: [
+        {
+            name: '新建',
+            type: 'line',
+            data: trendData.created
+        },
+        {
+            name: '进行中',
+            type: 'line',
+            data: trendData.in_progress
+        },
+        {
+            name: '已完成',
+            type: 'line',
+            data: trendData.completed
+        },
+        {
+            name: '超期',
+            type: 'line',
+            data: trendData.overdue
+        }
+    ]
+};
+trendChart.setOption(trendOption);
+
+// 窗口大小变化时重绘图表
+window.addEventListener('resize', function() {
+    typeChart.resize();
+    trendChart.resize();
+});
+
+// 导出PDF
+function exportPDF() {
+    window.open('/api/analysis/export-pdf/', '_blank');
+}
+
+// 导出Excel
+function exportExcel() {
+    window.open('/api/analysis/export-excel/', '_blank');
+}
+
+// 刷新数据
+function refreshData() {
+    location.reload();
+}
+</script>
+{% endblock %}
+{% endblock %}

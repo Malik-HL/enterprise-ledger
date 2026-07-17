@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item active"><i class="fas fa-cog me-1"></i>{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="mb-4">
+        <h2><i class="fas fa-cogs me-2"></i>{{ page_title }}</h2>
+        <p class="text-muted">系统配置与管理</p>
+    </div>
+
+    <!-- 系统概览卡片 -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-primary">
+                    <i class="fas fa-users"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ user_count }}</div>
+                    <div class="stat-label">用户数</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-success">
+                    <i class="fas fa-clipboard-list"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ ledger_count }}</div>
+                    <div class="stat-label">台账总数</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-info">
+                    <i class="fas fa-history"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ log_count }}</div>
+                    <div class="stat-label">操作日志</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-icon bg-warning">
+                    <i class="fas fa-database"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ backup_count }}</div>
+                    <div class="stat-label">备份数量</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 系统状态 -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="content-card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-server me-2"></i>系统状态</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm table-borderless">
+                        <tr>
+                            <td class="text-muted" width="40%">系统版本</td>
+                            <td><strong>{{ system_version }}</strong></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">运行时间</td>
+                            <td>{{ uptime }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">数据库状态</td>
+                            <td>
+                                {% if db_status %}
+                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>正常</span>
+                                {% else %}
+                                <span class="badge bg-danger"><i class="fas fa-times me-1"></i>异常</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">缓存状态</td>
+                            <td>
+                                {% if cache_status %}
+                                <span class="badge bg-success"><i class="fas fa-check me-1"></i>正常</span>
+                                {% else %}
+                                <span class="badge bg-warning"><i class="fas fa-exclamation me-1"></i>未启用</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">磁盘使用</td>
+                            <td>
+                                <div class="progress" style="height: 20px;">
+                                    <div class="progress-bar bg-{% if disk_usage >= 80 %}danger{% elif disk_usage >= 60 %}warning{% else %}success{% endif %}"
+                                         style="width: {{ disk_usage }}%;">
+                                        {{ disk_usage }}%
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">内存使用</td>
+                            <td>
+                                <div class="progress" style="height: 20px;">
+                                    <div class="progress-bar bg-{% if memory_usage >= 80 %}danger{% elif memory_usage >= 60 %}warning{% else %}info{% endif %}"
+                                         style="width: {{ memory_usage }}%;">
+                                        {{ memory_usage }}%
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="content-card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>系统活动</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="activityChart" style="height: 250px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 快捷操作 -->
+    <div class="row">
+        <div class="col-md-12">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-bolt me-2"></i>快捷操作</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <a href="{% url 'system:log_list' %}" class="btn btn-lg btn-outline-primary w-100 py-4">
+                                <i class="fas fa-history fa-2x mb-2 d-block"></i>
+                                操作日志
+                            </a>
+                        </div>
+                        <div class="col-md-3">
+                            <a href="{% url 'system:backup_list' %}" class="btn btn-lg btn-outline-success w-100 py-4">
+                                <i class="fas fa-database fa-2x mb-2 d-block"></i>
+                                数据备份
+                            </a>
+                        </div>
+                        <div class="col-md-3">
+                            <a href="{% url 'system:user_list' %}" class="btn btn-lg btn-outline-info w-100 py-4">
+                                <i class="fas fa-users-cog fa-2x mb-2 d-block"></i>
+                                用户管理
+                            </a>
+                        </div>
+                        <div class="col-md-3">
+                            <a href="/admin/" class="btn btn-lg btn-outline-secondary w-100 py-4" target="_blank">
+                                <i class="fas fa-user-shield fa-2x mb-2 d-block"></i>
+                                Django管理
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 系统活动图表
+const ctx = document.getElementById('activityChart').getContext('2d');
+const activityChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: {{ activity_dates|safe }},
+        datasets: [{
+            label: '操作次数',
+            data: {{ activity_counts|safe }},
+            borderColor: '#007bff',
+            backgroundColor: 'rgba(0, 123, 255, 0.1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                display: false
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    stepSize: 1
+                }
+            }
+        }
+    }
+});
+</script>
+{% endblock %}
+{% endblock %}

@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'ml:index' %}">机器学习</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'ml:list' %}">模型管理</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-play-circle me-2"></i>{{ page_title }}</h2>
+        <a href="{% url 'ml:list' %}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left me-1"></i>返回模型列表
+        </a>
+    </div>
+
+    <div class="row">
+        <!-- 训练配置 -->
+        <div class="col-lg-8">
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-cog me-2"></i>训练配置</h5>
+                </div>
+                <div class="card-body">
+                    <form id="trainForm">
+                        {% csrf_token %}
+
+                        <!-- 模型选择 -->
+                        <div class="mb-4">
+                            <label class="form-label required">选择模型类型</label>
+                            <select class="form-select" id="modelType" name="model_type" required onchange="updateParameters()">
+                                <option value="">请选择...</option>
+                                {% for model in available_models %}
+                                <option value="{{ model.id }}">{{ model.id }} - {{ model.purpose }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <!-- 训练数据 -->
+                        <div class="mb-4">
+                            <label class="form-label required">训练数据</label>
+                            <select class="form-select" name="dataset" required>
+                                <option value="">请选择数据集...</option>
+                                <option value="all">全部台账数据</option>
+                                <option value="recent_30">最近30天数据</option>
+                                <option value="recent_90">最近90天数据</option>
+                                <option value="custom">自定义筛选...</option>
+                            </select>
+                            <div class="form-text">选择用于训练的数据集</div>
+                        </div>
+
+                        <!-- 目标字段 -->
+                        <div class="mb-4">
+                            <label class="form-label required">预测目标</label>
+                            <select class="form-select" name="target_field" required>
+                                <option value="status">台账状态</option>
+                                <option value="priority">优先级</option>
+                                <option value="risk_level">风险等级</option>
+                                <option value="is_overdue">是否超期</option>
+                            </select>
+                            <div class="form-text">选择要预测的字段</div>
+                        </div>
+
+                        <!-- 高级参数 -->
+                        <h5 class="mb-3"><i class="fas fa-sliders-h me-2"></i>高级参数</h5>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">最大深度 (max_depth)</label>
+                                <input type="range" class="form-range" id="maxDepth" name="max_depth"
+                                       min="3" max="20" value="10" oninput="updateRangeValue('maxDepth', 'maxDepthValue')">
+                                <div class="d-flex justify-content-between">
+                                    <small>3</small>
+                                    <span id="maxDepthValue" class="badge bg-primary">10</span>
+                                    <small>20</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">树数量 (n_estimators)</label>
+                                <input type="range" class="form-range" id="nEstimators" name="n_estimators"
+                                       min="50" max="500" step="50" value="100" oninput="updateRangeValue('nEstimators', 'nEstimatorsValue')">
+                                <div class="d-flex justify-content-between">
+                                    <small>50</small>
+                                    <span id="nEstimatorsValue" class="badge bg-primary">100</span>
+                                    <small>500</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">学习率 (learning_rate)</label>
+                                <input type="range" class="form-range" id="learningRate" name="learning_rate"
+                                       min="0.01" max="0.3" step="0.01" value="0.1" oninput="updateRangeValue('learningRate', 'learningRateValue')">
+                                <div class="d-flex justify-content-between">
+                                    <small>0.01</small>
+                                    <span id="learningRateValue" class="badge bg-primary">0.10</span>
+                                    <small>0.30</small>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">测试集比例 (test_size)</label>
+                                <input type="range" class="form-range" id="testSize" name="test_size"
+                                       min="0.1" max="0.4" step="0.05" value="0.2" oninput="updateRangeValue('testSize', 'testSizeValue')">
+                                <div class="d-flex justify-content-between">
+                                    <small>10%</small>
+                                    <span id="testSizeValue" class="badge bg-primary">20%</span>
+                                    <small>40%</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 操作按钮 -->
+                        <div class="mt-4 d-flex justify-content-between">
+                            <button type="button" class="btn btn-outline-secondary" onclick="resetParameters()">
+                                <i class="fas fa-undo me-1"></i>重置参数
+                            </button>
+                            <button type="submit" class="btn btn-primary" id="startTrainBtn">
+                                <i class="fas fa-play me-1"></i>开始训练
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 训练历史 -->
+        <div class="col-lg-4">
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-history me-2"></i>训练历史</h5>
+                </div>
+                <div class="card-body" style="max-height: 600px; overflow-y: auto;">
+                    {% for record in training_records %}
+                    <div class="timeline-item mb-3">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>{{ record.model.name }}</strong>
+                                <br>
+                                <small class="text-muted">
+                                    <i class="fas fa-calendar me-1"></i>{{ record.started_at|date:"Y-m-d H:i" }}
+                                </small>
+                                <br>
+                                <small class="text-muted">
+                                    <i class="fas fa-bullseye me-1"></i>准确率: {{ record.test_accuracy|floatformat:4 }}
+                                </small>
+                            </div>
+                            <span class="badge bg-{% if record.status == 'completed' %}success{% elif record.status == 'running' %}warning{% elif record.status == 'failed' %}danger{% else %}secondary{% endif %}">
+                                {{ record.get_status_display }}
+                            </span>
+                        </div>
+                        {% if not forloop.last %}
+                        <hr>
+                        {% endif %}
+                    </div>
+                    {% empty %}
+                    <p class="text-muted text-center py-3">暂无训练记录</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 训练进度 Modal -->
+    <div class="modal fade" id="trainingModal" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-cogs fa-spin me-2"></i>模型训练中...</h5>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">训练进度</label>
+                        <div class="progress" style="height: 25px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary"
+                                 id="trainingProgressBar" role="progressbar" style="width: 0%;">
+                                <span id="trainingProgressText">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-3">
+                            <small class="text-muted">当前轮次：</small>
+                            <div><strong id="currentEpoch">0</strong> / <span id="totalEpochs">100</span></div>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-muted">训练损失：</small>
+                            <div><strong id="trainLoss">0.0000</strong></div>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-muted">验证准确率：</small>
+                            <div><strong id="valAccuracy">0.00%</strong></div>
+                        </div>
+                        <div class="col-md-3">
+                            <small class="text-muted">预计剩余时间：</small>
+                            <div><strong id="remainingTime">--:--</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">训练日志</label>
+                        <div class="bg-dark text-light p-3 rounded" id="trainingLog" style="height: 200px; overflow-y: auto; font-family: monospace; font-size: 0.85rem;">
+                            <div>等待训练开始...</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-warning" id="stopTrainBtn" onclick="stopTraining()">
+                        <i class="fas fa-stop me-1"></i>停止训练
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block extra_js %}
+<script>
+// 更新滑动条数值显示
+function updateRangeValue(inputId, displayId) {
+    const value = document.getElementById(inputId).value;
+    let display = value;
+
+    if (inputId === 'learningRate') {
+        display = parseFloat(value).toFixed(2);
+    } else if (inputId === 'testSize') {
+        display = (parseFloat(value) * 100) + '%';
+    }
+
+    document.getElementById(displayId).textContent = display;
+}
+
+// 更新参数说明
+function updateParameters() {
+    const modelType = document.getElementById('modelType').value;
+    // 可以根据选择的模型类型动态调整参数范围和默认值
+    console.log('Selected model type:', modelType);
+}
+
+// 重置参数
+function resetParameters() {
+    document.getElementById('maxDepth').value = 10;
+    document.getElementById('nEstimators').value = 100;
+    document.getElementById('learningRate').value = 0.1;
+    document.getElementById('testSize').value = 0.2;
+
+    updateRangeValue('maxDepth', 'maxDepthValue');
+    updateRangeValue('nEstimators', 'nEstimatorsValue');
+    updateRangeValue('learningRate', 'learningRateValue');
+    updateRangeValue('testSize', 'testSizeValue');
+}
+
+// 表单提交（开始训练）
+document.getElementById('trainForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const formData = new FormData(this);
+    const submitBtn = document.getElementById('startTrainBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>训练中...';
+
+    // 显示训练进度 Modal
+    const trainingModal = new bootstrap.Modal(document.getElementById('trainingModal'));
+    const logDiv = document.getElementById('trainingLog');
+    const progressBar = document.getElementById('trainingProgressBar');
+    const progressText = document.getElementById('trainingProgressText');
+    logDiv.innerHTML = '<div>[启动] 准备训练数据...</div>';
+    progressBar.style.width = '10%';
+    progressText.textContent = '10%';
+
+    // 进度动画（同步训练时作为视觉反馈）
+    let fakeProgress = 10;
+    const progressTimer = setInterval(() => {
+        fakeProgress = Math.min(fakeProgress + 5, 90);
+        progressBar.style.width = fakeProgress + '%';
+        progressText.textContent = fakeProgress + '%';
+        logDiv.innerHTML += `<div>[${new Date().toLocaleTimeString()}] 训练中...</div>`;
+        logDiv.scrollTop = logDiv.scrollHeight;
+    }, 400);
+
+    // 发起同步训练请求
+    fetch('/ml/train/', {
+        method: 'POST',
+        body: formData,
+        headers: {'X-CSRFToken': getCookie('csrftoken')},
+        credentials: 'same-origin'
+    }).then(res => res.json()).then(data => {
+        clearInterval(progressTimer);
+        progressBar.style.width = '100%';
+        progressText.textContent = '100%';
+        if (data.code === 0) {
+            const acc = (data.data.accuracy * 100).toFixed(2);
+            const f1 = (data.data.f1_score * 100).toFixed(2);
+            logDiv.innerHTML += `<div>[完成] 准确率: ${acc}%, F1: ${f1}%</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+            setTimeout(() => {
+                trainingModal.hide();
+                location.reload();
+            }, 800);
+        } else {
+            trainingModal.hide();
+            alert('训练失败：' + (data.msg || '未知错误'));
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-play me-1"></i>开始训练';
+        }
+    }).catch(err => {
+        clearInterval(progressTimer);
+        trainingModal.hide();
+        alert('请求失败：' + err);
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-play me-1"></i>开始训练';
+    });
+});
+
+// 停止训练（同步训练模式下仅作占位，刷新页面可重置状态）
+function stopTraining() {
+    if (!confirm('确定要取消训练吗？')) {
+        return;
+    }
+    location.reload();
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
+{% endblock %}

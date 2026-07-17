@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'ledger:index' %}">台账管理</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'ledger:list' %}">台账列表</a></li>
+        <li class="breadcrumb-item active">{{ page_title }}</li>
+    </ol>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-file-alt me-2"></i>{{ ledger.title }}</h2>
+        <div class="btn-group">
+            <a href="{% url 'ledger:edit' ledger.id %}" class="btn btn-primary">
+                <i class="fas fa-edit me-1"></i>编辑
+            </a>
+            <button class="btn btn-{% if ledger.is_archived %}success{% else %}warning{% endif %}" onclick="toggleArchive({{ ledger.id }})">
+                <i class="fas fa-{% if ledger.is_archived %}box-open{% else %}archive{% endif %} me-1"></i>
+                {% if ledger.is_archived %}恢复{% else %}归档{% endif %}
+            </button>
+            <button class="btn btn-outline-danger" onclick="deleteLedger({{ ledger.id }}, '{{ ledger.title|escapejs }}')">
+                <i class="fas fa-trash me-1"></i>删除
+            </button>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- 左侧信息卡片 -->
+        <div class="col-lg-4">
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-info-circle me-2"></i>基本信息</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm table-borderless">
+                        <tr>
+                            <td class="text-muted" width="35%">台账编号</td>
+                            <td><strong>LD-{{ ledger.id|stringformat:"06d" }}</strong></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">所属部门</td>
+                            <td>{{ ledger.dept|default:'-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">台账类型</td>
+                            <td>{{ ledger.get_ledger_type_display }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">当前状态</td>
+                            <td>
+                                <span class="status-badge status-{{ ledger.status }}">
+                                    {{ ledger.get_status_display }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">优先级</td>
+                            <td>
+                                <span class="badge bg-{% if ledger.priority == 1 %}danger{% elif ledger.priority == 2 %}warning{% else %}secondary{% endif %}">
+                                    {{ ledger.get_priority_display }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">风险等级</td>
+                            <td>
+                                <span class="risk-badge risk-{{ ledger.risk_level }}">
+                                    {{ ledger.get_risk_level_display }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">文号</td>
+                            <td>{{ ledger.doc_number|default:'-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">负责人</td>
+                            <td>{{ ledger.handler|default:'-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">联系方式</td>
+                            <td>{{ contact_info|default:'-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">创建人</td>
+                            <td>
+                                {% if ledger.created_by %}
+                                {{ ledger.created_by.get_full_name|default:ledger.created_by.username }}
+                                {% else %}-{% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">创建时间</td>
+                            <td>{{ ledger.create_time|date:"Y-m-d H:i" }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">更新时间</td>
+                            <td>{{ ledger.update_time|date:"Y-m-d H:i" }}</td>
+                        </tr>
+                        {% if ledger.deadline %}
+                        <tr>
+                            <td class="text-muted">截止日期</td>
+                            <td>
+                                {% if ledger.overdue_days > 0 %}
+                                <span class="text-danger">{{ ledger.deadline }} (超期{{ ledger.overdue_days }}天)</span>
+                                {% else %}
+                                {{ ledger.deadline }}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endif %}
+                    </table>
+                </div>
+            </div>
+
+            <!-- 附件列表 -->
+            {% if ledger.attachments.all %}
+            <div class="content-card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-paperclip me-2"></i>附件列表</h5>
+                </div>
+                <div class="card-body">
+                    <ul class="list-group list-group-flush">
+                        {% for attachment in ledger.attachments.all %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="fas fa-file me-2 text-primary"></i>
+                                <span>{{ attachment.file_name }}</span>
+                                <br>
+                                <small class="text-muted">{{ attachment.uploaded_at|date:"Y-m-d H:i" }} · {{ attachment.file_size|filesizeformat }}</small>
+                            </div>
+                            <a href="{% url 'ledger:attachment_download' attachment.id %}" class="btn btn-sm btn-outline-primary" download>
+                                <i class="fas fa-download me-1"></i>下载
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 右侧内容区域 -->
+        <div class="col-lg-8">
+            <!-- 台账内容 -->
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-file-alt me-2"></i>台账内容</h5>
+                </div>
+                <div class="card-body">
+                    {% if ledger.content %}
+                    <div class="ledger-content">
+                        {{ ledger.content|safe }}
+                    </div>
+                    {% else %}
+                    <p class="text-muted text-center py-5">暂无内容</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- 备注信息 -->
+            {% if ledger.remark %}
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-sticky-note me-2"></i>备注信息</h5>
+                </div>
+                <div class="card-body">
+                    <p class="mb-0">{{ ledger.remark|linebreaks }}</p>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- ML 预测信息 -->
+            {% if ledger.ml_category or ledger.ml_confidence %}
+            <div class="content-card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-robot me-2"></i>智能分类预测</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm table-borderless">
+                        <tr>
+                            <td class="text-muted" width="35%">ML 预测分类</td>
+                            <td>{{ ledger.ml_category|default:'-' }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">预测置信度</td>
+                            <td>
+                                <div class="progress" style="height: 20px; max-width: 300px;">
+                                    <div class="progress-bar bg-info" role="progressbar"
+                                         style="width: {{ ledger.ml_confidence|floatformat:0 }}%">
+                                        {{ ledger.ml_confidence|floatformat:2 }}
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+.ledger-content {
+    line-height: 1.8;
+    font-size: 1rem;
+}
+.ledger-content img {
+    max-width: 100%;
+    height: auto;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// 归档 / 取消归档
+function toggleArchive(id) {
+    const action = '{{ ledger.is_archived|yesno:"恢复,归档" }}';
+    if (!confirm(`确定要${action}这个台账吗？`)) return;
+    fetch(`/archive/${id}/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json'}
+    }).then(res => res.json()).then(data => {
+        if (data.code === 0) {
+            location.reload();
+        } else {
+            alert(`${action}失败：${data.msg || '未知错误'}`);
+        }
+    }).catch(err => alert('请求失败：' + err));
+}
+
+// 删除台账
+function deleteLedger(id, title) {
+    if (!confirm(`确定要删除台账「${title}」吗？此操作不可恢复！`)) return;
+    fetch(`/delete/${id}/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/json'}
+    }).then(res => res.json()).then(data => {
+        if (data.code === 0) {
+            window.location.href = '{% url 'ledger:list' %}';
+        } else {
+            alert('删除失败：' + (data.msg || '未知错误'));
+        }
+    }).catch(err => alert('请求失败：' + err));
+}
+</script>
+{% endblock %}

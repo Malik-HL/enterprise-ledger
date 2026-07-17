@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}台账总览{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="#">台账管理</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h4><i class="fas fa-home me-2"></i>台账总览</h4>
+    <div>
+        <a href="{% url 'ledger:create' %}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus me-1"></i>新建台账
+        </a>
+        <a href="{% url 'ledger:import' %}" class="btn btn-outline-secondary btn-sm ms-2">
+            <i class="fas fa-upload me-1"></i>导入
+        </a>
+    </div>
+</div>
+
+<!-- 统计卡片 -->
+<div class="container-fluid py-4">
+    <div class="row g-4">
+        <div class="col-md-3">
+            <div class="stat-card" style="border-left-color: #1a73e8;">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="stat-value">{{ overview.total|default:0 }}</div>
+                        <div class="stat-label">台账总数</div>
+                    </div>
+                    <div class="stat-icon text-primary"><i class="fas fa-folder-open"></i></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card" style="border-left-color: #34a853;">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="stat-value">{{ overview.completed|default:0 }}</div>
+                        <div class="stat-label">已完成</div>
+                    </div>
+                    <div class="stat-icon text-success"><i class="fas fa-check-circle"></i></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card" style="border-left-color: #fbbc04;">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="stat-value">{{ overview.pending|default:0 }}</div>
+                        <div class="stat-label">办理中</div>
+                    </div>
+                    <div class="stat-icon text-warning"><i class="fas fa-hourglass-half"></i></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card" style="border-left-color: #ea4335;">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="stat-value">{{ overview.overdue|default:0 }}</div>
+                        <div class="stat-label">超期未办</div>
+                    </div>
+                    <div class="stat-icon text-danger"><i class="fas fa-exclamation-triangle"></i></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 快速操作 + 图表 -->
+<div class="row g-4 px-4">
+    <!-- 快捷入口 -->
+    <div class="col-lg-3">
+        <div class="content-card">
+            <h6 class="mb-3"><i class="fas fa-bolt me-2 text-primary"></i>快捷操作</h6>
+            <div class="d-grid gap-2">
+                <a href="{% url 'ledger:create' %}" class="btn btn-outline-primary btn-sm">
+                    <i class="fas fa-plus me-1"></i>新建台账
+                </a>
+                <a href="{% url 'ledger:batch_archive' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-archive me-1"></i>批量归档
+                </a>
+                <a href="{% url 'analysis:search' %}" class="btn btn-outline-info btn-sm">
+                    <i class="fas fa-search me-1"></i>快速检索
+                </a>
+                <a href="{% url 'ml:risk' %}" class="btn btn-outline-danger btn-sm">
+                    <i class="fas fa-brain me-1"></i>风险识别
+                </a>
+            </div>
+        </div>
+        
+        <!-- 类型分布 -->
+        <div class="content-card mt-4">
+            <h6 class="mb-3"><i class="fas fa-pie-chart me-2 text-success"></i>台账类型分布</h6>
+            <div id="type-chart" class="chart-container" style="height: 200px;"></div>
+        </div>
+    </div>
+    
+    <!-- 最新台账列表 -->
+    <div class="col-lg-9">
+        <div class="content-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0"><i class="fas fa-list me-2 text-primary"></i>最新台账</h6>
+                <a href="{% url 'ledger:list' %}" class="btn btn-link btn-sm">查看全部 <i class="fas fa-arrow-right"></i></a>
+            </div>
+            
+            <div class="table-responsive">
+                <table class="table table-modern table-hover">
+                    <thead>
+                        <tr>
+                            <th>序号</th>
+                            <th>标题</th>
+                            <th>类型</th>
+                            <th>状态</th>
+                            <th>部门</th>
+                            <th>责任人</th>
+                            <th>风险</th>
+                            <th>截止日期</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ledger in recent_ledgers %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>
+                                <a href="{% url 'ledger:detail' ledger.id %}" class="text-decoration-none">
+                                    {{ ledger.title|truncatechars:20 }}
+                                </a>
+                            </td>
+                            <td><span class="badge bg-secondary">{{ ledger.get_ledger_type_display }}</span></td>
+                            <td>
+                                <span class="status-badge {% if ledger.status == 'completed' %}bg-success{% elif ledger.status == 'overdue' %}bg-danger{% elif ledger.status == 'processing' %}bg-primary{% else %}bg-secondary{% endif %}">
+                                    {{ ledger.get_status_display }}
+                                </span>
+                            </td>
+                            <td>{{ ledger.dept }}</td>
+                            <td>{{ ledger.handler }}</td>
+                            <td>
+                                {% if ledger.risk_level > 0 %}
+                                <span class="risk-badge risk-{{ ledger.risk_level }}">
+                                    {{ ledger.get_risk_display }}
+                                </span>
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ ledger.deadline|date:"Y-m-d"|default:"-" }}</td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'ledger:detail' ledger.id %}" class="btn btn-outline-secondary" title="查看">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{% url 'ledger:edit' ledger.id %}" class="btn btn-outline-primary" title="编辑">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-4">
+                                <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
+                                暂无数据
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- 趋势图表 -->
+        <div class="content-card mt-4">
+            <h6 class="mb-3"><i class="fas fa-chart-area me-2 text-info"></i>月度趋势</h6>
+            <div id="trend-chart" class="chart-container"></div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 类型分布饼图
+    const typeChart = echarts.init(document.getElementById('type-chart'));
+    const typeData = {{ overview.by_type_json|safe }};
+    typeChart.setOption({
+        tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+        legend: { orient: 'vertical', right: 10, top: 'center', itemWidth: 10, itemHeight: 10 },
+        series: [{
+            type: 'pie',
+            radius: ['40%', '70%'],
+            center: ['35%', '50%'],
+            avoidLabelOverlap: false,
+            label: { show: false },
+            data: Object.entries(typeData).map(([name, value]) => ({
+                name: {document:'公文',supervision:'督查',meeting:'会议',project:'项目',asset:'资产'}[name] || name,
+                value: value
+            })),
+            color: ['#5470C6', '#91CC75', '#73C0DE', '#FAC858', '#EE6666']
+        }]
+    });
+    
+    // 趋势折线图
+    const trendChart = echarts.init(document.getElementById('trend-chart'));
+    const trendData = {{ trend_data|safe }};
+    trendChart.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: 50, right: 20, top: 30, bottom: 40 },
+        xAxis: {
+            type: 'category',
+            data: trendData.map(d => d.month),
+            axisLabel: { rotate: 0 }
+        },
+        yAxis: { type: 'value', min: 0 },
+        series: [{
+            type: 'line',
+            smooth: true,
+            data: trendData.map(d => d.count),
+            areaStyle: { color: 'rgba(84, 112, 198, 0.2)' },
+            lineStyle: { color: '#5470C6', width: 2 },
+            itemStyle: { color: '#5470C6' },
+            label: { show: true, position: 'top' }
+        }]
+    });
+    
+    window.addEventListener('resize', function() {
+        typeChart.resize();
+        trendChart.resize();
+    });
+});
+</script>
+{% endblock %}
