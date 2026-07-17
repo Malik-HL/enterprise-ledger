@@ -49,3 +49,6 @@ _*.py
 # --- Env / secrets ---
 .env
 *.env
+
+# Temporarily exclude workflow (token lacks workflow scope)
+.github/workflows/
